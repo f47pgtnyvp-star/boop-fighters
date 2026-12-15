@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>格斗原型 · 基础框架 v835</title>
+  <title>格斗原型 · 基础框架 v836</title>
   <style>
     html, body { margin: 0; padding: 0; height: 100%; width: 100%; background: #000; overflow: hidden;
                  position: fixed; inset: 0; }   /* v250：iOS 上彻底禁掉页面拖拽 */
@@ -5263,6 +5263,7 @@ class ArenaScene extends Phaser.Scene {
     applyCharacter(window.FG_CHAR_ACTIVE || 'default');
     // ---------- 物理：arcade，全局重力关闭（重力只在 JUMP 状态开启） ----------
     this.physics.world.gravity.y = 0;
+    try { if (this.physics && this.physics.disableUpdate) this.physics.disableUpdate(); } catch (e) {}   // v836：物理改由 _stepLogic 每个逻辑步更新一次
 
     // 2×2 白像素贴图：地面等色块共用
     const t = this.textures.createCanvas('px', 2, 2);
@@ -15043,27 +15044,23 @@ class ArenaScene extends Phaser.Scene {
     window.__FG_TAS_ORIG = cur;       // Phaser 在 Game.start() 时会重设 callback → 每次确保挂的是我们的
     g.loop.callback = window.__FG_TAS_CB;
   }
-  // v834：帧率设置（30/60/120/144）—— 只限「画面绘制」频率；逻辑恒 60 步/秒（见 update 的累加器）
+  // v836：帧率设置（30/60/120/144）—— 用 Phaser TimeStep 的 fpsLimit 限制整体步频（更新+绘制一起限）。
+  //   逻辑仍由 update() 累加器锁 60 步/秒（30 档时每帧补 2 步）；物理改为每个逻辑步手动更新一次（见 _stepLogic）。
+  //   ⚠️ v834 的「跳过 renderer.render」写法已删：跳帧会让 WebGL 画布闪白/抖动。
   _applyFpsTarget(n) {
     n = (n === 30 || n === 60 || n === 120 || n === 144) ? n : 60;
     CFG.FPS_TARGET = n;
     try { localStorage.setItem('fgFps', String(n)); } catch (e) {}
     const g = this.game;
-    if (g && g.renderer && !window.__FG_FPS_HOOK) {
-      window.__FG_FPS_HOOK = true;
-      window.__FG_FPS_LASTDRAW = 0;
-      const r = g.renderer;
-      const orig = r.render.bind(r);
-      r.render = function (scene, time, delta) {
-        const t = CFG.FPS_TARGET || 60;
-        const iv = 1000 / t - 4;
-        const nowT = (window.performance && performance.now) ? performance.now() : Date.now();
-        if (nowT - window.__FG_FPS_LASTDRAW < iv) return;
-        window.__FG_FPS_LASTDRAW = nowT;
-        window.__FG_DRAWS = (window.__FG_DRAWS || 0) + 1;
-        return orig(scene, time, delta);
-      };
-    }
+    if (!g || !g.loop || !g.loop.raf || !g.loop.stepLimitFPS) return n;
+    const loop = g.loop;
+    loop.fpsLimit = n;
+    loop.hasFpsLimit = true;
+    loop._limitRate = 1000 / n;
+    try {
+      loop.raf.stop();
+      loop.raf.start(loop.stepLimitFPS.bind(loop), loop.forceSetTimeOut, loop._target);
+    } catch (e) {}
     return n;
   }
   setTasSpeed(v) {
@@ -15473,6 +15470,10 @@ class ArenaScene extends Phaser.Scene {
   }
   _stepLogic(delta) {
     if (!this._vpDone) { this._vpDone = true; this.applyViewport(); }
+    // v836：物理步进跟着逻辑步（每个逻辑步 16.667ms 一次，物理与逻辑同频）
+    if (this.physics && this.physics.world && this.physics.world.update) {
+      try { this.physics.world.update(this.time.now, delta); } catch (e) {}
+    }
     this._pFsmTicked = false;      // v676：本帧 1P 的状态机是否已被 CPU 路径推进过（防重复推进）
     // v715：输入闪黑（onAttackSeq 的 90ms / 破防受击的 100ms）在这里统一还原 ——
     //   以前还原代码在输入区里，顿帧 / 投技特写 / 结算期间提前 return 就永远轮不到 → 角色一直黑着
