@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>格斗原型 · 基础框架 v836</title>
+  <title>格斗原型 · 基础框架 v842</title>
   <style>
     html, body { margin: 0; padding: 0; height: 100%; width: 100%; background: #000; overflow: hidden;
                  position: fixed; inset: 0; }   /* v250：iOS 上彻底禁掉页面拖拽 */
@@ -499,10 +499,11 @@
         </div>
       </div>
       <div class="row cfgRow">
-        <label>简易连击</label>
+        <label>连击模式</label>
         <div class="seg" id="segAutoCombo" data-acc="m">
-          <button data-v="on" type="button">开</button>
-          <button data-v="off" class="on" type="button">关</button>
+          <button data-v="0" class="on" type="button">关</button>
+          <button data-v="1" type="button">简易</button>
+          <button data-v="2" type="button">现代</button>
         </div>
       </div>
       <div class="row cfgRow">
@@ -523,7 +524,7 @@
       </div>
       <div class="cfgHint">假人生命：<b>自动</b> 挨打后自动回满 · <b>手动</b> 按「重置」恢复 · <b>无敌</b> 不掉血</div>
       <div class="cfgHint">游戏速度（<b>TAS 慢放</b>）：1× 正常；0.8× / 0.5× / 0.1× 整体慢放，方便看清和练习高难连段。</div>
-      <div class="cfgHint">简易连击：命中后连按同一个键自动接下一档（A→B→C）。</div>
+      <div class="cfgHint">连击模式：<b>简易</b> = 命中后连按同一个键自动接下一档（A→B→C）；<b>现代</b> = 连点任意攻击键 轻→中→重→重冲刺→1气大招（被防也打完）。</div>
       <button class="start" id="btnCfgStart" type="button">开始</button>
     </div>
   </section>
@@ -576,7 +577,6 @@
         <div class="who"><b>龙套仔</b><span>MOB ZAI</span></div>
       </button>
     </div>
-    <div class="cpTip">看不见对手 —— 进去以后对手默认也是<b>龙套仔</b></div>
     <div class="cpBtnRow">
       <button class="panel cpDemoBtn" id="cpDemo" type="button"><b>▶ 演示</b><span>DEMO</span></button>
       <button class="start cpStartBtn" id="cpStart" type="button">开始</button>
@@ -716,11 +716,15 @@
             <button data-v="0.25" type="button">流畅</button>
           </div>
         </div>
-        <div class="sheetRow" id="rowAuto"><label>简易连击</label>
-          <button class="toggle" id="autoCombo" type="button"><i></i><span>关</span></button>
+        <div class="sheetRow" id="rowAuto"><label>连击模式</label>
+          <div class="seg" id="segComboMode" data-acc="k">
+            <button data-v="0" class="on" type="button">关</button>
+            <button data-v="1" type="button">简易</button>
+            <button data-v="2" type="button">现代</button>
+          </div>
         </div>
         <div class="sheetMsg" id="sheetMsg"></div>
-        <div class="sheetHint">简易连击：命中后连按同一个键会自动接下一档（A→B→C），适合新手。</div>
+        <div class="sheetHint">简易：命中后连按同一个键自动接下一档（轻→中→重）。现代：连点任意攻击键一路接 轻→中→重→突进C（重冲刺）→ 有 1 气时接 1 气大招，被防也会打完。</div>
         <button class="sheetClose" id="btnSheetClose" type="button">关闭</button>
       </div>
     </div>
@@ -1903,6 +1907,13 @@ function baseKeyOf(key) {
   return String(key || 'light').replace(/^(crouch_|jump_|air_)/, '');
 }
 
+// v837：连击模式归一化 —— 0 关 / 1 简易（旧）/ 2 现代（兼容旧的布尔值 true → 简易）
+function autoComboMode(v) {
+  if (v === true || v === 1 || v === '1' || v === 'simple') return 1;
+  if (v === 2 || v === '2' || v === 'modern') return 2;
+  return 0;
+}
+
 // v732：通用升龙（DP）的数据对象 —— 走 ATTACK 状态，用 attackData.dp 分支
 //   stance 故意不写 'stand'：v714「站姿普攻打不到蹲着的人」只看 d.stance === 'stand'，
 //   升龙要能打中蹲着的人（下段克蹲防这类三择要成立）。
@@ -2052,11 +2063,11 @@ const CFG = {
   P_COLOR: 0xE0404A,       // v212：玩家恢复原色（红）
   // ---- v233：龙套仔（第一个角色）----
   P_COLORS: [0xE0404A, 0x2AA7C0, 0xD6336C, 0xE0B429, 0x2B2B2B],  // 5 种颜色差分（朱/青/洋红/明黄/墨）
-  AUTO_COMBO: false,       // 简易连击：同一颗键命中后再按，自动接下一档
+  AUTO_COMBO: 0,           // v837：连击模式 0=关 / 1=简易（旧：命中后连按同一键自动下一档）/ 2=现代（连点任意攻击键：轻→中→重→突进C→1气大招，被防也接）
   // v834：帧率设置（渲染上限；逻辑恒 60 步/秒）+ 联机按侧简易连击
   FPS_TARGET: (function () { try { var v = parseInt(localStorage.getItem('fgFps'), 10); return (v === 30 || v === 60 || v === 120 || v === 144) ? v : 60; } catch (e) { return 60; } })(),
-  AUTO_COMBO_P: null,      // 联机时 1P 的简易连击（null = 用 AUTO_COMBO）
-  AUTO_COMBO_C: null,      // 联机时 2P 的简易连击
+  AUTO_COMBO_P: null,      // 联机时 1P 的连击模式 0/1/2（null = 用 AUTO_COMBO）
+  AUTO_COMBO_C: null,      // 联机时 2P 的连击模式
   // v337：技能表 —— 以后加技能只改这里，AI 会自动学会使用（见 _aiTrySkill）
   //   id      技能名
   //   minLv   AI 从几级开始会用
@@ -2216,6 +2227,9 @@ const CFG = {
   GUARD_W_RATIO: 0.85,    // 防御条长度 = 血条宽 × 85%（原 62%）
   GUARD_GAP_PX: 2,        // 血条底边 → 防御条顶边（屏幕 px，紧贴）
   METER_GAP_PX: 5,        // 防御条底边 → 气条顶边（屏幕 px）
+  // v837：胜利灯颜色（气条旁的小圆点；未点亮=灰 / 普通击杀=绿 / 1气大招击杀=橙 / 3气大招击杀=深橙 / 完美胜利=金）
+  WIN_LIGHT_COLORS: { off: 0xB9B9B9, normal: 0x35B45C, super1: 0xF28C28, super3: 0xD9531E, perfect: 0xF5C518 },
+  WIN_LIGHT_MS: 560,     // 点亮动画时长（先点灯，再弹「胜负已分」）
   // ---- v653：倒地 / 起身 ----
   KNOCKDOWN_FRAMES: 34,           // v717：40 → 34（约 1.1 秒，压制节奏更紧凑）
   WAKEUP_FRAMES: 15,              // 起身帧数（约 0.5 秒），全程无敌
@@ -2451,8 +2465,8 @@ const CFG = {
   SUPER_START_HITSTOP: 6,     // v785：大招起手那一下的停帧（顿帧）
   // v785：AI 用大招（按等级的概率，下标 = 1~5 级）
   // v788：1 级不放任何大招（用户：打不过 1 级人机）；2 级起小幅、5 级最多
-  AI_SUPER3_P: [0, 0, 0.08, 0.20, 0.36, 0.52],            // 强化潮流 C 命中后 → 三气大招
-  AI_SUPER1_CANCEL_P: [0, 0, 0.06, 0.12, 0.20, 0.28],     // 取消窗口（强化潮流 C / 大确反重击）→ 一气大招
+  AI_SUPER3_P: [0, 0, 0, 0, 0, 0],                        // v838：人机不会大招连段（取消窗口归零）
+  AI_SUPER1_CANCEL_P: [0, 0, 0, 0, 0, 0],                 // v838：同上
   AI_SUPER1_P: [0, 0, 0.01, 0.02, 0.035, 0.05],          // v829：常态 → 一气大招（开局别老放高风险的）
   AI_SUPER1_PUNISH_P: [0, 0, 0.10, 0.18, 0.26, 0.36],     // 对手后摇确反 → 一气大招
   AI_SUPER_CD_MS: 1500,       // AI 两次一气大招之间的最小间隔
@@ -2563,10 +2577,14 @@ const CFG = {
   // ---- v767：防御回气 —— 成功防御时，攻防双方各回 floor(攻击者该下回气量 × 0.5) ----
   METER_GAIN_BLOCK_K: 0.5,
   // ---- v767：AI 用潮流 / 潮流衔接（各等级概率，1~5 级）----
-  AI_TREND_P: [0, 0.02, 0.04, 0.06, 0.09, 0.12],        // v828：确反时改出潮流的概率（潮流不算起手 → 大幅降权）
-  AI_TREND_OKI_P: [0, 0.03, 0.05, 0.08, 0.10, 0.12],    // v828：压起身选项里潮流的权重（降低）
-  AI_TREND_CHAIN_P: [0, 0.04, 0.08, 0.14, 0.22, 0.32],  // 连段取消点改成「衔接潮流」的概率
-  AI_TREND_FOLLOW_P: [0, 0.20, 0.32, 0.48, 0.62, 0.75], // 潮流 A/B 命中后接轻击追击的概率
+  // v838：人机不再用潮流（禁止裸潮流 / 潮流连段）—— 全部概率归零
+  AI_TREND_P: [0, 0, 0, 0, 0, 0],
+  AI_TREND_OKI_P: [0, 0, 0, 0, 0, 0],
+  AI_TREND_CHAIN_P: [0, 0, 0, 0, 0, 0],
+  AI_TREND_FOLLOW_P: [0, 0, 0, 0, 0, 0],
+  // v838：跳入意愿（普通接近） / 对蹲防的远跳重拳概率
+  AI_JUMPIN_P: [0, 0.04, 0.10, 0.16, 0.22, 0.28],
+  AI_JUMPIN_FAR_P: [0, 0.06, 0.16, 0.28, 0.40, 0.52],
   AI_TREND_TIER_P: [[0.6, 0.3, 0.1], [0.6, 0.3, 0.1], [0.5, 0.35, 0.15], [0.4, 0.35, 0.25], [0.28, 0.36, 0.36], [0.15, 0.3, 0.55]],   // 选档权重 [A, B, C]（下标 = 等级）
   AI_TREND_CD_MS: 2500,             // AI 用潮流的冷却
   AI_TREND_BLOCKED_CD_MS: 3000,     // AI 潮流被防住后，这么久不再用
@@ -2585,22 +2603,9 @@ const CFG = {
   AI_PLAN_STEP_P: [0, 0, 0.55, 0.72, 0.84, 0.94],   // 连段计划里每一段接上的概率
   //   连段计划：seq = 角色练习里的那套连段（light/medium/heavy/trendA..C/lungeA..C/dp/throw/super1/super3）
   //   start = 起手那一招；lv = 从几级会；buffed = 需要爆气；need3 / need1 = 气量要求；corner = 需要对手贴墙
+  // v838：人机「不能会高级连段」—— 连段计划只留最基础的 轻→中→重（其余高级连段全部移除）
   AI_COMBO_PLANS: [
-    { id: 'lightThrow', label: '轻→投', seq: ['light', 'throw'], start: 'light', lv: 4 },
-    { id: 'lightTrendC', label: '轻→潮流C', seq: ['light', 'trendC'], start: 'light', lv: 4 },
     { id: 'abc', label: '轻中重', seq: ['light', 'medium', 'heavy'], start: 'light', lv: 2 },
-    { id: 'abcLunge', label: '轻中重→重冲刺', seq: ['light', 'medium', 'heavy', 'lungeC'], start: 'light', lv: 4 },
-    { id: 'lightSup1', label: '轻→1气', seq: ['light', 'super1'], start: 'light', lv: 4, need1: true },
-    { id: 'corner', label: '版边连', seq: ['light', 'medium', 'heavy', 'lungeC', 'dp'], start: 'light', lv: 4, corner: true },
-    { id: 'abTrendB3', label: '轻中潮流B→3气', seq: ['light', 'medium', 'trendB', 'super3'], start: 'light', lv: 4, need3: true },
-    { id: 'medTrendC', label: '中→潮流C', seq: ['medium', 'trendC'], start: 'medium', lv: 4 },
-    { id: 'medSup1', label: '中→1气', seq: ['medium', 'super1'], start: 'medium', lv: 4, need1: true },
-    { id: 'medLungeBdp', label: '中→突进B→升龙', seq: ['medium', 'lungeB', 'dp'], start: 'medium', lv: 4 },
-    { id: 'lungeCTrendC', label: '突进C→潮流C', seq: ['lungeC', 'trendC'], start: 'lungeC', lv: 4 },
-    { id: 'trendBdp', label: '潮流B→升龙', seq: ['trendB', 'dp'], start: 'trendB', lv: 4 },
-    { id: 'buffedTrend3', label: '爆气潮流C→3气', seq: ['trendC', 'super3'], start: 'trendC', lv: 3, buffed: true, need3: true },
-    { id: 'buffedLong', label: '爆气潮流C→轻中重→升龙', seq: ['trendC', 'light', 'medium', 'heavy', 'dp'], start: 'trendC', lv: 4, buffed: true },
-    { id: 'buffedAir', label: '爆气潮流C→空中轻中重', seq: ['trendC', 'light', 'medium', 'heavy'], start: 'trendC', lv: 4, buffed: true },
   ],
   // ---- v754：AI 连段表（命中确认制：打中才接下一段；被防按等级概率"误判"继续，会被确反）----
   //   2~3 级只连两下，4~5 级打满三下；第 1 步就是起手那一下，steps 里是 ATTACK_DATA 的 key（下段用 crouch_*）
@@ -3196,17 +3201,21 @@ class FighterController {
     if (!this.onGround) return false;
     const n = this.fsm.name;
     const ok = (n === 'IDLE' || n === 'WALK' || n === 'RUN' || n === 'BLOCK');
+    const _mc = !!this._mcLunge;         // v838：现代连击的「重冲刺」—— 被防也能取消出来，且这一段不可防御
+    this._mcLunge = false;
     let cancel = false;
     if (!ok && n === 'ATTACK') {
       const cd = this.attackData;
       // v813：连段衔接 —— 普攻 轻/中/重（重招被防不可）与 潮流命中（没被防）都可接突进
+      // v838：现代连击的重冲刺例外 —— 重拳被防也直接取消出来（压着对方防御硬直打完）
       cancel = !!(cd && !cd.dp && !cd.lunge && !cd.super1 && !cd.super3 && !this._attackFromAir && this.attackHitDone &&
                   (this.attackFrame || 0) > (cd.startup + cd.active) &&
-                  (cd.trend ? this._atkWasBlocked !== true
-                            : ((CANCEL_LEVEL[baseKeyOf(cd.key)] || 1) < 3 || this._atkWasBlocked !== true)));
+                  (_mc || (cd.trend ? this._atkWasBlocked !== true
+                            : ((CANCEL_LEVEL[baseKeyOf(cd.key)] || 1) < 3 || this._atkWasBlocked !== true))));
     }
     if (!ok && !cancel) return false;
     const d = makeLungeAttack(btn, this.buffed);
+    if (_mc) d._mcLunge = true;
     if (cancel) {
       const stA = this.fsm.states['ATTACK'];
       if (this.fsm.current && this.fsm.current.exit) this.fsm.current.exit();
@@ -5615,12 +5624,14 @@ class ArenaScene extends Phaser.Scene {
       .setOrigin(0.5).setDepth(1209).setVisible(false);
     this.timerBarL = this.add.rectangle(0, 0, 4, 110, CFG.INK).setDepth(1210);
     this.timerBarR = this.add.rectangle(0, 0, 4, 110, CFG.INK).setDepth(1210);
-    // v832：联机延迟显示（顶部中间、计时器下方；只在网络对战显示，setNetPing(ms) 更新）
-    this.netPingTxt = this.add.text(0, 0, '', {
+    // v837：联机延迟显示 —— 左右两侧各一个（左边气条外侧 / 右边气条外侧，与气条同一行；不再挡视野）
+    const pingStyle = {
       fontFamily: 'system-ui, -apple-system, "PingFang SC", sans-serif',
-      fontSize: '44px', fontStyle: 'bold', color: '#2C7A4B',
+      fontSize: '40px', fontStyle: 'bold', color: '#2C7A4B',
       stroke: '#F4F4F4', strokeThickness: 8,
-    }).setOrigin(0.5, 0.5).setDepth(1210).setVisible(false);
+    };
+    this.netPingL = this.add.text(0, 0, '', pingStyle).setOrigin(1, 0.5).setDepth(1212).setVisible(false);
+    this.netPingR = this.add.text(0, 0, '', pingStyle).setOrigin(0, 0.5).setDepth(1212).setVisible(false);
 
     // ---------- v264：连击计数（左侧） ----------
     const cF = { fontFamily: 'system-ui, "PingFang SC", sans-serif', fontStyle: 'bold' };
@@ -5691,6 +5702,23 @@ class ArenaScene extends Phaser.Scene {
       .setOrigin(0.5).setDepth(1700).setVisible(false);
     this.resultSub2 = this.add.text(CFG.WIDTH / 2, 0, '', Object.assign({}, italic, { fontSize: '84px' }))
       .setOrigin(0.5).setDepth(1700).setVisible(false);
+    // ---------- v837：胜利播报（大字 WIN 贴纸 + 完美胜利金色 PERFECT）----------
+    this.winBannerC = this.add.container(CFG.WIDTH / 2, 0).setDepth(1710).setVisible(false);
+    this.winBannerBg = this.add.graphics();
+    this.winBanner = this.add.text(0, 0, '1P WIN', {
+      fontFamily: 'system-ui, "PingFang SC", sans-serif', fontStyle: 'italic bold',
+      fontSize: '200px', color: '#35B45C', stroke: '#111111', strokeThickness: 20,
+    }).setOrigin(0.5);
+    this.winBannerC.add([this.winBannerBg, this.winBanner]);
+    this.perfectC = this.add.container(CFG.WIDTH / 2, 0).setDepth(1722).setVisible(false);
+    this.perfectRays = this.add.graphics();
+    this.perfectBg = this.add.graphics();
+    this.perfectTxt = this.add.text(0, 0, 'PERFECT', {
+      fontFamily: 'system-ui, "PingFang SC", sans-serif', fontStyle: 'italic bold',
+      fontSize: '300px', color: '#FFD11A', stroke: '#111111', strokeThickness: 26,
+    }).setOrigin(0.5);
+    this.perfectC.add([this.perfectRays, this.perfectBg, this.perfectTxt]);
+    this._winFx = null; this._perfFx = null;
     // 采访气泡（方弧形对话框）+ 台词
     this.interviewBox = this.add.graphics().setDepth(1690).setVisible(false);
     this.interviewTxt = this.add.text(CFG.WIDTH / 2, 0, '', {
@@ -6116,20 +6144,23 @@ class ArenaScene extends Phaser.Scene {
     const baseMap = { A: 'light', B: 'medium', C: 'heavy' };
     const baseKey = baseMap[key];
     if (!baseKey) return;
-    // v233：简易连击 —— 同一颗键在"已经打中"之后再按，自动接下一档（A→B→C）
+    // v233/v837：连击模式（0关 / 1简易 / 2现代）—— 按这次按键对应的控制器取（联机按侧开关）
     let effKey = baseKey;
-    // v834：按「这次按键对应的控制器」判断（联机 2P 人类也生效），支持按侧开关
     const _acCtrl = this._pressCtrl ? this._pressCtrl() : this.ctrl;
-    let _acOn = !!CFG.AUTO_COMBO;
-    if (_acCtrl && _acCtrl === this.ctrl && CFG.AUTO_COMBO_P != null) _acOn = !!CFG.AUTO_COMBO_P;
-    if (_acCtrl && _acCtrl === this.ctrl2 && CFG.AUTO_COMBO_C != null) _acOn = !!CFG.AUTO_COMBO_C;
-    if (_acOn && _acCtrl && _acCtrl.fsm.name === 'ATTACK' && _acCtrl.attackHitDone) {
+    let _acMode = autoComboMode(CFG.AUTO_COMBO);
+    if (_acCtrl && _acCtrl === this.ctrl && CFG.AUTO_COMBO_P != null) _acMode = autoComboMode(CFG.AUTO_COMBO_P);
+    if (_acCtrl && _acCtrl === this.ctrl2 && CFG.AUTO_COMBO_C != null) _acMode = autoComboMode(CFG.AUTO_COMBO_C);
+    const _acHuman = !this._vCtrl || !!this._netMode || !!(this._tut && this._tut.demo);   // 单人 AI 的虚拟按键不吃连击模式；联机远端人类回放吃；教学演示吃（连击模式课）
+    if (_acHuman && _acCtrl && _acMode === 1 && _acCtrl.fsm.name === 'ATTACK' && _acCtrl.attackHitDone) {
       const cur = baseKeyOf(_acCtrl.attackType);
       const LV = { light: 1, medium: 2, heavy: 3 };
-      // 新手模式：命中后按"不比当前更重"的键 → 自动推进到下一档（狂按同一个键就能打完整套）
+      // 简易：命中后按"不比当前更重"的键 → 自动推进到下一档（狂按同一个键就能打完整套）
       if (cur !== 'heavy' && LV[baseKey] <= LV[cur]) {
         effKey = (cur === 'light') ? 'medium' : 'heavy';
       }
+    } else if (_acHuman && _acCtrl && _acMode === 2) {
+      // 现代：连点任意攻击键推进 轻→中→重→突进C（重冲刺）→（有 1 气时）1气大招；命中/被防/挥空都继续
+      if (this._modernComboPress(_acCtrl, key)) return;
     }
     // v202：记下"这个键还按着"；如果是在后摇里按的，先不自动补招，等松手再判定
     //       （顿帧结束补发的键不算"按着"，因为手指可能早就抬了，否则会永远等不到松手）
@@ -6237,6 +6268,83 @@ class ArenaScene extends Phaser.Scene {
   _onCtrlAttackStart(ctrl) {
     const hc = this._humanCtrl || (this._humanSide === 'e' ? this.ctrl2 : this.ctrl);
     if (ctrl === hc) this._atkBuf = null;
+  }
+
+  // ===== v837：现代简易连击 =====
+  //   连点任意攻击键逐段推进：轻 → 中 → 重 → 突进C（重冲刺）→（有 1 气时）1气大招
+  //   命中 / 被防 / 挥空都继续；被防时重拳后摇长 → 等能动了（IDLE）再出突进C，不会掉招
+  //   返回 true = 这次按键被连击链接管（不再走普攻）；false = 不在链上，按普通输入处理
+  _modernComboPress(ctrl, key) {
+    if (!ctrl || !ctrl.fsm) return false;
+    if (key !== 'A' && key !== 'B' && key !== 'C') return false;
+    const now = this.time.now;
+    const n = ctrl.fsm.name, d = ctrl.attackData;
+    if (this._mc && this._mc.ctrl === ctrl) return true;   // 已经排好下一段 → 吞掉，不重复排
+    if (n === 'ATTACK' && d) {
+      if (d.fromAir || d.fromCrouch) return false;          // 空中 / 蹲姿普攻不进现代链
+      let next = null;
+      if (d.lunge && d.lungeBtn === 'C') {
+        const side = ctrl.who === 'e' ? 'e' : 'p';
+        const meter = side === 'p' ? this.meterP : this.meterE;
+        if ((meter || 0) >= (CFG.SUPER1_COST || 40)) next = 'super1';
+        else { this._mc = null; return true; }              // 没 1 气：链到此结束（吞掉这次按键）
+      } else if (d.trend || d.dp || d.super1 || d.super3 || d.lunge) {
+        return false;
+      } else {
+        const bk = baseKeyOf(ctrl.attackType);
+        if (bk === 'light') next = 'medium';
+        else if (bk === 'medium') next = 'heavy';
+        else if (bk === 'heavy') next = 'lungeC';
+      }
+      if (!next) return false;
+      this._mc = { ctrl: ctrl, next: next, at: now };
+      return true;
+    }
+    return false;   // 已经不在链上（可动状态）→ 按普通输入从头开始
+  }
+  _tickModernCombo() {
+    const m = this._mc; if (!m) return;
+    const c = m.ctrl; const now = this.time.now;
+    if (!c || !c.fsm) { this._mc = null; return; }
+    if (now - m.at > 1700) { this._mc = null; return; }
+    if (this.hitstopTimer > 0 || this._throwCut || this._superCut || this._intro || this._roundOver) return;
+    const n = c.fsm.name, d = c.attackData;
+    if (n === 'ATTACK' && d) {
+      const inWin = !!(c.attackHitDone && c.attackPhase !== 'startup' && (c.attackFrame || 0) > (d.startup + d.active));
+      if (!inWin) return;                       // 还没到取消窗口（前摇/判定/顿帧）→ 等
+      if (m.next === 'lungeC') {
+        c._mcLunge = true;                      // v838：现代连击重冲刺（被防也能取消 / 不可防御）
+        if (c.performLunge && c.performLunge('C')) this._mc = null;
+        c._mcLunge = false;
+        return;
+      }
+      if (m.next === 'super1') {
+        if (c.performSuper1 && c.performSuper1()) this._mc = null;   // 条件允许（确反标签等）可直接取消
+        return;
+      }
+      if (c.cancelInto && c.cancelInto(m.next)) { this._mc = null; return; }
+      return;
+    }
+    if (n === 'IDLE' || n === 'WALK' || n === 'RUN' || n === 'BLOCK' || n === 'CROUCH' || n === 'CROUCH_BLOCK') {
+      if (c._wakeLocked && c._wakeLocked()) return;
+      if (c.landLockUntil && now < c.landLockUntil) return;
+      if (m.next === 'medium' || m.next === 'heavy') {
+        if (c.performAttack) c.performAttack(m.next);
+      } else if (m.next === 'lungeC') {
+        if (n === 'CROUCH' || n === 'CROUCH_BLOCK') c.fsm.change('IDLE');
+        c._mcLunge = true;
+        if (c.performLunge) c.performLunge('C');
+        c._mcLunge = false;
+      } else if (m.next === 'super1') {
+        if (c.performSuper1) c.performSuper1();
+      }
+      this._mc = null;
+      return;
+    }
+    if (n === 'HITSTUN' || n === 'AIR_HIT' || n === 'KNOCKDOWN' || n === 'STAGGER' || n === 'GUARD_CRUSHED' ||
+        n === 'BLOCKSTUN' || n === 'THROW' || n === 'BURST' || n === 'CHARGE' || n === 'WAKE_UP' || n === 'JUMP' || n === 'SUPER_JUMP') {
+      this._mc = null;                          // 被打断 / 离地 → 链断
+    }
   }
 
   // v830/v831：预输入缓冲结算 —— 在场景 update 里、状态机之前调用；能动了就把缓冲的那颗键放出来
@@ -6533,6 +6641,7 @@ class ArenaScene extends Phaser.Scene {
         markSeg();
         c2._kdOtgHit = true; this.comboOtgP = true;   // v820：捡倒地也算「倒地期间受到伤害」
         if (this._tut) this._tutEvent('pickup', {});   // v822：角色练习 —— 扫地捡起
+        if (this._tut) this._tutOnHit(dBase);           // v838：捡起也算一次「突进」命中事件（连段目标用）
         const scKD1 = this._comboScaleForHit('p', dBase);
         const dmgKD = Math.round((dBase.lungeSegDmg[dBase.lungeSegDmg.length - 1] || 140) * scKD1);
         c._atkWasBlocked = false;
@@ -6567,7 +6676,7 @@ class ArenaScene extends Phaser.Scene {
     const useCtrl2Block = CFG.P2_FSM && !!c2;
     const c2CrouchBlk = useCtrl2Block ? c2.crouchBlocking : false;
     const blocking2 = useCtrl2Block ? c2.blocking : this._aiBlockActive();
-    if (blocking2 && this.targetState !== 'HITSTUN') {
+    if (blocking2 && this.targetState !== 'HITSTUN' && !dBase._mcLunge) {   // v838：现代连击的重冲刺不可防御
       this._gEFlashUntil = this.time.now + 140;
       this.addBlockMeters(CFG.METER_GAIN_HIT);
       const cost = (d.lungeGuard != null) ? d.lungeGuard : 10;
@@ -6970,12 +7079,42 @@ class ArenaScene extends Phaser.Scene {
     if (this._roundOver) return;
     this._roundOver = true;
     this._koSfx();                       // v681：回合结束的重音（下行三音 + 低频）
-    try { if (window.__tfEnd) window.__tfEnd(); } catch (e) {}
     this._winner = winner;
     const need = Math.max(1, CFG.WIN_ROUNDS | 0);
     if (winner === 1) this._winsP++; else if (winner === 2) this._winsE++;
     const matchEnd = this._winsP >= need || this._winsE >= need;
     this._matchDone = matchEnd;
+    // ===== v837：这一胜的类型（决定胜利灯颜色）=====
+    //   完美胜利（本局没损失生命值 → 金）> 3气大招击杀（深橙）> 1气大招击杀（橙）> 普通击杀（绿）
+    let wKind = 'normal';
+    if (winner === 1 || winner === 2) {
+      const wSide = winner === 1 ? 'p' : 'e';
+      const wBar = winner === 1 ? this.pHp : this.tHp;
+      const perfect = !!(wBar && wBar.hp >= wBar.max - 0.5);
+      const se = this._lastSuperEnd;
+      let kk = 'normal';
+      if (se && se.side === wSide && (this.time.now - se.at) <= 900) kk = (se.kind === 'super3') ? 'super3' : 'super1';
+      wKind = perfect ? 'perfect' : kk;
+      const arr = winner === 1 ? this._winLights.p : this._winLights.e;
+      const wins = winner === 1 ? this._winsP : this._winsE;
+      while (arr.length < wins - 1) arr.push('normal');
+      arr.push(wKind);
+    }
+    this._roundPerfect = (wKind === 'perfect');
+    const LIGHT_MS = CFG.WIN_LIGHT_MS || 560;
+    // 先播放胜利灯点亮动画（+ 音效），LIGHT_MS 之后再弹「胜负已分」贴纸 & WIN 播报
+    this._winFxHide(); this._perfHide();
+    if (winner === 1 || winner === 2) {
+      this._winLightAnim = { side: (winner === 1 ? 'p' : 'e'), idx: (winner === 1 ? this._winsP : this._winsE) - 1, kind: wKind, t0: this.time.now, dur: (CFG.WIN_LIGHT_MS || 560) };
+      this._winLightSfx(wKind);
+      const colI = wKind === 'perfect' ? 0xF5C518 : wKind === 'super3' ? 0xD9531E : wKind === 'super1' ? 0xF28C28 : 0x35B45C;
+      try { this.cameras.main.flash(120, (colI >> 16) & 255, (colI >> 8) & 255, colI & 255); } catch (e) {}
+      if (wKind === 'perfect') {   // 完美胜利：在播报最后额外加一个金色 PERFECT
+        if (this.time && this.time.delayedCall) this.time.delayedCall(LIGHT_MS + 1150 + 1450, () => { if (this._roundOver && this._roundPerfect) this._perfectShow(); });
+      }
+    }
+    const _tfEndLater = () => { try { if (window.__tfEnd) window.__tfEnd(); } catch (e) {} this._winBannerShow(winner, wKind); };
+    if (this.time && this.time.delayedCall) this.time.delayedCall(LIGHT_MS, _tfEndLater); else _tfEndLater();
 
     const nameP = '1P 龙套仔', nameE = '2P 龙套仔';
     const loser = winner === 1 ? nameE : nameP;
@@ -6996,6 +7135,7 @@ class ArenaScene extends Phaser.Scene {
     this._c1 = null; this._c2 = null;
     this._updateComboUI();
     this._setHudVisible(false);             // v302：结算时隐藏血条/HUD，让字幕居中
+    if (this.winLightG) this.winLightG.setVisible(true);   // v837：胜利灯在结算播报期间保持可见（要点亮动画）
     // v631：标题改由转场贴纸来喊（以前这里也写一遍"胜负已分"，两行叠在一起）
     this.resultTxt.setVisible(false);
     this.resultSub.setVisible(false);
@@ -7005,14 +7145,148 @@ class ArenaScene extends Phaser.Scene {
       if (l2) this._typeLine(this.resultSub2, l2, () => this._afterRound(matchEnd, winner));
       else this._afterRound(matchEnd, winner);
     });
-    if (this.time && this.time.delayedCall) this.time.delayedCall(1150, startTxt);
+    if (this.time && this.time.delayedCall) this.time.delayedCall(LIGHT_MS + 1150, startTxt);
     else startTxt();
     this._beep(140, 0.3, 'triangle', 0.06);
     this.cameras.main.shake(220, 0.007);
   }
+  // ===== v837：胜利灯 / 播报相关方法 =====
+  _winLightSfx(kind) {
+    const notes = kind === 'perfect' ? [523, 659, 784, 1046, 1318]
+                : kind === 'super3' ? [392, 523, 659, 784, 1046]
+                : kind === 'super1' ? [523, 659, 784, 1046]
+                : [523, 659, 784];
+    notes.forEach((f, i) => {
+      if (this.time && this.time.delayedCall) this.time.delayedCall(i * 55, () => this._beep(f, 0.10, 'triangle', 0.05 + (kind === 'perfect' ? 0.012 : 0)));
+      else this._beep(f, 0.10, 'triangle', 0.05);
+    });
+  }
+  _winBannerShow(winner, kind) {
+    if (!this.winBannerC || !this.winBanner || !winner) return;
+    const colHex = kind === 'perfect' ? '#F5C518' : kind === 'super3' ? '#D9531E' : kind === 'super1' ? '#F28C28' : '#35B45C';
+    const colNum = kind === 'perfect' ? 0xF5C518 : kind === 'super3' ? 0xD9531E : kind === 'super1' ? 0xF28C28 : 0x35B45C;
+    const fs = Math.round(Math.max(110, Math.min(250, (CFG.HEIGHT || 900) * 0.165)));
+    this.winBanner.setFontSize(fs).setText(winner === 1 ? '1P WIN' : '2P WIN').setColor(colHex);
+    const w = this.winBanner.width + fs * 0.36, h = this.winBanner.height + fs * 0.26;
+    const g = this.winBannerBg; g.clear();
+    g.fillStyle(colNum, 1); g.fillRect(-w / 2 + fs * 0.09, -h / 2 + fs * 0.10, w, h);        // 彩色错位影
+    g.fillStyle(0x111111, 1); g.fillRect(-w / 2 + fs * 0.045, -h / 2 + fs * 0.05, w, h);     // 黑错位影
+    g.fillStyle(0xF4F4F4, 1); g.fillRect(-w / 2, -h / 2, w, h);                              // 白贴纸底
+    g.lineStyle(Math.max(6, fs * 0.055), 0x111111, 1); g.strokeRect(-w / 2, -h / 2, w, h);
+    this.winBannerC.setPosition(CFG.WIDTH / 2, (CFG.HEIGHT || 900) * 0.32).setScale(0.3).setAngle(-7).setAlpha(1).setVisible(true);
+    this._winFx = { t0: this.time.now, dur: 1500 };
+  }
+  _winBannerHide() {
+    this._winFx = null;
+    if (this.winBannerC) this.winBannerC.setVisible(false);
+  }
+  _winFxHide() { this._winFx = null; if (this.winBannerC) this.winBannerC.setVisible(false); }
+  _perfectShow() {
+    if (!this.perfectC || !this.perfectTxt) return;
+    const H = CFG.HEIGHT || 900;
+    const fs = Math.round(Math.max(150, Math.min(340, H * 0.20)));
+    this.perfectTxt.setFontSize(fs);
+    const w = this.perfectTxt.width + fs * 0.42, h = this.perfectTxt.height + fs * 0.28;
+    const g = this.perfectBg; g.clear();
+    g.fillStyle(0xFFE45C, 1); g.fillRect(-w / 2 + fs * 0.09, -h / 2 + fs * 0.10, w, h);     // 金错位影
+    g.fillStyle(0x111111, 1); g.fillRect(-w / 2 + fs * 0.045, -h / 2 + fs * 0.05, w, h);    // 黑错位影
+    g.fillStyle(0xFFF8E0, 1); g.fillRect(-w / 2, -h / 2, w, h);
+    g.lineStyle(Math.max(8, fs * 0.06), 0x111111, 1); g.strokeRect(-w / 2, -h / 2, w, h);
+    g.lineStyle(Math.max(4, fs * 0.025), 0xE6A800, 1); g.strokeRect(-w / 2 + fs * 0.05, -h / 2 + fs * 0.05, w - fs * 0.1, h - fs * 0.1);
+    this.perfectC.setPosition(CFG.WIDTH / 2, H * 0.70).setScale(0.2).setAngle(-5).setAlpha(1).setVisible(true);
+    this._perfFx = { t0: this.time.now, dur: 1300, w: w, h: h };
+    [659, 784, 988, 1318, 1568].forEach((f, i) => {
+      if (this.time && this.time.delayedCall) this.time.delayedCall(40 + i * 65, () => this._beep(f, 0.12, 'triangle', 0.06));
+      else this._beep(f, 0.12, 'triangle', 0.06);
+    });
+    try { this.cameras.main.flash(160, 255, 240, 150); } catch (e) {}
+  }
+  _perfHide() {
+    this._perfFx = null;
+    if (this.perfectC) this.perfectC.setVisible(false);
+    if (this.perfectRays) this.perfectRays.clear();
+  }
+  _updateWinFx() {
+    const now = this.time.now;
+    if (this._winFx && this.winBannerC && this.winBannerC.visible) {
+      const p = (now - this._winFx.t0) / this._winFx.dur;
+      if (p >= 1) this._winBannerHide();
+      else {
+        let sc, al = 1;
+        if (p < 0.22) { const e = p / 0.22; sc = 0.3 + 0.78 * e + Math.sin(e * Math.PI) * 0.32; }
+        else if (p < 0.84) { sc = 1.08 - 0.08 * ((p - 0.22) / 0.62) + 0.018 * Math.sin(p * 46); }
+        else { const q = (p - 0.84) / 0.16; sc = 1 + 0.22 * q; al = 1 - q; }
+        this.winBannerC.setScale(sc).setAlpha(al).setAngle(-7 + Math.sin(p * 22) * 1.4);
+      }
+    }
+    if (this._perfFx && this.perfectC && this.perfectC.visible) {
+      const p = (now - this._perfFx.t0) / this._perfFx.dur;
+      if (p >= 1) this._perfHide();
+      else {
+        let sc, al = 1;
+        if (p < 0.18) { const e = p / 0.18; sc = 0.2 + 0.85 * e + Math.sin(e * Math.PI) * 0.35; }
+        else if (p < 0.86) { sc = 1.05 - 0.05 * ((p - 0.18) / 0.68) + 0.022 * Math.sin(p * 40); }
+        else { const q = (p - 0.86) / 0.14; sc = 1 + 0.25 * q; al = 1 - q; }
+        this.perfectC.setScale(sc).setAlpha(al).setAngle(-5 + Math.sin(p * 26) * 1.2);
+        const rg = this.perfectRays; rg.clear();
+        const R = Math.max(this._perfFx.w, this._perfFx.h) * 0.95;
+        const rot = now * 0.0022;
+        for (let i = 0; i < 16; i++) {
+          const a = rot + i * Math.PI / 8;
+          const len = R * (i % 2 === 0 ? 1.0 : 0.72);
+          rg.lineStyle(i % 2 === 0 ? 16 : 9, 0xFFC61A, 0.85);
+          rg.beginPath();
+          rg.moveTo(Math.cos(a) * R * 0.42, Math.sin(a) * R * 0.42);
+          rg.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+          rg.strokePath();
+        }
+      }
+    }
+  }
+  // v837：胜利灯绘制 —— 气条外侧小圆点（数量 = 所需胜场数 CFG.WIN_ROUNDS；未亮=灰）
+  _drawWinLights() {
+    const g = this.winLightG; if (!g) return;
+    g.clear();
+    if (this._meterY == null) return;
+    const need = Math.max(1, Math.min(5, CFG.WIN_ROUNDS | 0));
+    const pipH = CFG.METER_H || 40, isVersus = (CFG.HP_STYLE === 'versus');
+    const sk = isVersus ? 0 : pipH * (CFG.METER_SKEW || 0.27);
+    const r = Math.max(6, pipH * 0.30);
+    const step = r * 2.75;
+    const cy = this._meterY + pipH / 2;
+    const cols = CFG.WIN_LIGHT_COLORS || {};
+    const colOf = (k) => k === 'perfect' ? cols.perfect : k === 'super3' ? cols.super3 : k === 'super1' ? cols.super1 : cols.normal;
+    const ink = 0x1A1A1A, offCol = cols.off != null ? cols.off : 0xB9B9B9;
+    const anim = this._winLightAnim, now = this.time.now;
+    if (anim && now - anim.t0 > (anim.dur || 520) + 60) this._winLightAnim = null;
+    const animOn = this._winLightAnim;
+    const drawSide = (kinds, side, x0, dir) => {
+      for (let i = 0; i < need; i++) {
+        const x = x0 + dir * i * step;
+        const kk = kinds[i] || null;
+        let sc = 1, lit = !!kk, ringA = 0, ringR = 0;
+        if (animOn && animOn.side === side && animOn.idx === i) {
+          const p = Math.max(0, Math.min(1, (now - animOn.t0) / (animOn.dur || 520)));
+          sc = 0.3 + 0.7 * (1 - Math.pow(1 - p, 3)) + Math.sin(p * Math.PI) * 0.55;
+          ringA = Math.max(0, 1 - p) * 0.85; ringR = r * (1.3 + p * 2.4);
+          lit = true;
+        }
+        const col = lit ? colOf(kk || animOn.kind) : offCol;
+        g.fillStyle(col, 1); g.fillCircle(x, cy, r * sc);
+        g.lineStyle(Math.max(2, r * 0.24), ink, 1); g.strokeCircle(x, cy, r * sc);
+        if (lit && sc > 0.75) { g.fillStyle(0xFFFFFF, 0.55); g.fillCircle(x - r * 0.28, cy - r * 0.30, r * 0.26 * sc); }
+        if (ringA > 0) { g.lineStyle(Math.max(2, r * 0.2), colOf(animOn.kind), ringA); g.strokeCircle(x, cy, ringR); }
+      }
+    };
+    const x0L = this.pHp ? this.pHp.x : 0;
+    drawSide(this._winLights ? this._winLights.p : [], 'p', x0L + this._meterW + sk + r * 1.15, 1);
+    const barSkew = (this.tHp && !isVersus) ? this.tHp.skew : 0;
+    const rightRef = this.tHp ? (this.tHp.x + this.tHp.w + barSkew) : CFG.WIDTH;
+    drawSide(this._winLights ? this._winLights.e : [], 'e', rightRef - this._meterW - sk - r * 1.15, -1);
+  }
 
   _afterRound(matchEnd, winner) {
-    this._afterAt = this.time.now + 1500;
+    this._afterAt = this.time.now + 1500 + (this._roundPerfect ? 1100 : 0);   // v837：完美胜利时多留时间给金色 PERFECT
     this._afterFn = () => {
       if (matchEnd) {
         // v302：结束宣言先不做，黑屏后直接回主菜单
@@ -7228,6 +7502,9 @@ class ArenaScene extends Phaser.Scene {
     this.meterFxP = { 40: false, 80: false, max: false };
     this.meterFxE = { 40: false, 80: false, max: false };
     this.meterG = this.add.graphics().setDepth(1202);
+    this.winLightG = this.add.graphics().setDepth(1211);   // v837：胜利灯（气条旁小圆点）
+    this._winLights = { p: [], e: [] };
+    this._winLightAnim = null;
     this._meterT = 0;
   }
   playBeep(freq, dur, gain) {
@@ -7370,6 +7647,7 @@ class ArenaScene extends Phaser.Scene {
     };
     drawSide(this.meterP, this.pHp ? this.pHp.x : 0, false);
     if (this.tHp) drawSide(this.meterE, this.tHp.x, true);
+    this._drawWinLights();            // v837：胜利灯（气条外侧小圆点）
   }
 
   _setHudVisible(v) {
@@ -7379,36 +7657,72 @@ class ArenaScene extends Phaser.Scene {
     if (this.pHp) this.pHp.g.setVisible(v);
     if (this.tHp) this.tHp.g.setVisible(v);
     if (this.meterG) this.meterG.setVisible(v);
+    if (this.winLightG) this.winLightG.setVisible(v);
     this._hudShown = !!v;                 // v832：延迟显示跟着 HUD 一起显隐（只联机）
-    if (this.netPingTxt) this.netPingTxt.setVisible(!!(v && this._netMode && this._netRtt != null));
+    const pv = !!(v && this._netMode && this._netRtt != null);
+    if (this.netPingL) this.netPingL.setVisible(pv);
+    if (this.netPingR) this.netPingR.setVisible(pv);
   }
-  // v832：网络对战 —— 战斗内延迟显示（ms = 对方 pong 回来的 RTT；两端各自 ping 对方）
+  // v832/v837：网络对战 —— 战斗内延迟显示（ms = 对方 pong 回来的 RTT；左右两侧各显示一份）
   setNetPing(ms) {
     if (!this._netMode || ms == null || !isFinite(ms)) {
       this._netRtt = null;
-      if (this.netPingTxt) this.netPingTxt.setVisible(false);
+      if (this.netPingL) this.netPingL.setVisible(false);
+      if (this.netPingR) this.netPingR.setVisible(false);
       return;
     }
     const r = Math.max(0, Math.round(ms));
     this._netRtt = r;
-    const t = this.netPingTxt;
-    if (!t) return;
     const night = !!CFG.NIGHT;
     const col = r < 60 ? (night ? '#6EC49B' : '#2C7A4B')
               : (r <= 120 ? (night ? '#FFD35A' : '#C9951A') : (night ? '#FF7B6E' : '#C0392B'));
-    t.setText('延迟 ' + r + 'ms').setColor(col);
-    t.setStroke(night ? '#0A0A0A' : '#F4F4F4', 8);
+    const txt = r + ' ms';
+    const strokeCol = night ? '#0A0A0A' : '#F4F4F4';
+    [this.netPingL, this.netPingR].forEach((t) => { if (t) { t.setText(txt).setColor(col); t.setStroke(strokeCol, 8); } });
     this._layoutNetPing();
-    t.setVisible(!!(this._hudShown !== false && !this._frozenHudNet));
+    const show = !!(this._hudShown !== false);
+    if (this.netPingL) this.netPingL.setVisible(show);
+    if (this.netPingR) this.netPingR.setVisible(show);
   }
+  // 延迟文字放在「气条外侧、与气条同一行」：左 = 左气条左边，右 = 右气条右边（屏幕放不下就自动缩字号）
   _layoutNetPing() {
-    const t = this.netPingTxt;
-    if (!t) return;
+    if (!this.netPingL && !this.netPingR) return;
     const k = Math.max(0.0001, (this.scale.displaySize.width || 390) / CFG.WORLD_W);
     const px = (v) => v / k;
-    t.setFontSize(Math.round(px(26)));
-    const yBase = this.timerText ? this.timerText.y : px(140);
-    t.setPosition(CFG.WIDTH / 2, yBase + px((CFG.TIMER_FONT_PX || 56) / 2 + 26));
+    if (this._meterY == null) return;
+    const cy = this._meterY + (CFG.METER_H || 40) / 2;
+    const isVersus = (CFG.HP_STYLE === 'versus');
+    const sk = isVersus ? 0 : (CFG.METER_H || 40) * (CFG.METER_SKEW || 0.27);
+    const edgePx = px(8);                               // 屏幕 8px 边距
+    const baseFont = px(24);                            // 屏幕 24px
+    if (this.netPingL) {
+      const t = this.netPingL;
+      const xL = (this.pHp ? this.pHp.x : 0) - px(8);
+      const avail = Math.max(px(14), xL - edgePx);
+      let fs = baseFont;
+      for (let it = 0; it < 3; it++) {
+        t.setFontSize(Math.round(fs));
+        const w = t.width || 1;
+        if (w <= avail) break;
+        fs = Math.max(px(9), Math.floor(fs * avail / w));
+      }
+      t.setPosition(xL, cy);
+    }
+    if (this.netPingR) {
+      const t = this.netPingR;
+      const barSkew = (this.tHp && !isVersus) ? this.tHp.skew : 0;
+      const rightRef = this.tHp ? (this.tHp.x + this.tHp.w + barSkew) : (CFG.WIDTH - px(30));
+      const xR = rightRef + sk + px(8);
+      const avail = Math.max(px(14), CFG.WIDTH - edgePx - xR);
+      let fs = baseFont;
+      for (let it = 0; it < 3; it++) {
+        t.setFontSize(Math.round(fs));
+        const w = t.width || 1;
+        if (w <= avail) break;
+        fs = Math.max(px(9), Math.floor(fs * avail / w));
+      }
+      t.setPosition(xR, cy);
+    }
   }
   _blackout() { this._blackoutAt = this.time.now; this.blackout.setVisible(true).setAlpha(1); }
   _updateBlackout() {
@@ -7431,6 +7745,7 @@ class ArenaScene extends Phaser.Scene {
     });
     if (this._bzp) { this._bzp = null; }
     this._atkBuf = null;                    // v831：每回合清掉预输入缓冲
+    this._mc = null;                        // v837：现代连击链清空
     try { const bz = CFG.RENDER_SCALE_NOW || 1; if (this.cameras && this.cameras.main && Math.abs(this.cameras.main.zoom - bz) > 0.002) this.cameras.main.setZoom(bz); } catch (e) {}
   }
 
@@ -7445,6 +7760,8 @@ class ArenaScene extends Phaser.Scene {
     this.resultTxt.setVisible(false);
     this.resultSub.setVisible(false).setText('');
     this.resultSub2.setVisible(false).setText('');
+    this._winFxHide(); this._perfHide();       // v837：清掉上一回合的 WIN / PERFECT 播报
+    this._roundPerfect = false; this._lastSuperEnd = null;
     this.interviewBox.setVisible(false);
     this.interviewTxt.setVisible(false).setText('');
     this.pHp.reset(); this.tHp.reset();
@@ -8083,11 +8400,11 @@ class ArenaScene extends Phaser.Scene {
     const R = (A && A.read) || {};
     let w = 1;
     const tries = R.jumpTry || 0, hit = R.jumpHit || 0, ok = R.jumpOk || 0;
-    if (tries >= 2) { const ir = hit / tries; w *= Math.max(0.12, 1 - ir * 1.25); }
-    if ((R.blkFrames || 0) >= 25) { const cr = (R.crouchFrames || 0) / R.blkFrames; w *= 1 + Math.max(0, cr - 0.28) * 1.3; }
+    if (tries >= 2) { const ir = hit / tries; w *= Math.max(0.35, 1 - ir * 0.8); }   // v838：被拦截的惩罚放轻
+    if ((R.blkFrames || 0) >= 25) { const cr = (R.crouchFrames || 0) / R.blkFrames; w *= 1 + Math.max(0, cr - 0.20) * 1.6; }
     if (hit === 0 && ok >= 1) w *= 1.25;
-    if (A && A.conservativeUntil && this.time.now < A.conservativeUntil) w *= 0.1;
-    return Math.max(0.10, Math.min(1.65, w));   // v830：上限 2.4 → 1.65（别一直跳）
+    if (A && A.conservativeUntil && this.time.now < A.conservativeUntil) w *= 0.35;
+    return Math.max(0.25, Math.min(1.85, w));
   }
   // 投技意愿：对手拆投弱 → 多投；拆投强 → 少投
   _aiThrowWish(A) {
@@ -8688,7 +9005,7 @@ class ArenaScene extends Phaser.Scene {
       if (A.jumpAirborne) {
         if (snR === 'AIR_HIT' || snR === 'HITSTUN' || snR === 'BLOCKSTUN') {
           R.jumpHit++; A.jumpAirborne = false;
-          if (R.jumpHit >= 2 && R.jumpHit > (R.jumpOk || 0)) {       // 对方经常拦截 → 变保守：立回/差合/走位骗招
+          if (R.jumpHit >= 4 && R.jumpHit > (R.jumpOk || 0) + 1) {  // v838：被拦截 2 → 4 次才进保守期（原来太容易不跳）
             A.conservativeUntil = now + (CFG.AI_CONSERV_MS || 5500);
             if (now >= (A.footsieUntil || 0)) A.footsieUntil = now + 2600;
           }
@@ -8885,7 +9202,7 @@ class ArenaScene extends Phaser.Scene {
     }
 
     // ---- 3.75) v827：爆气倒地追击 —— 对手躺地 + 近身 → 普攻弹起接中拳（连段计划 轻→中→重→升龙）----
-    if (lv >= 4 && selfCtrl.buffed && foeCtrl.fsm.name === 'KNOCKDOWN' && !A.plan &&
+    if (false && lv >= 4 && selfCtrl.buffed && foeCtrl.fsm.name === 'KNOCKDOWN' && !A.plan &&   // v838：人机不会爆气弹起连（高级连段）
         Math.abs(selfSpr.x - foeSpr.x) <= CFG.CHAR_W * 1.42 && now >= (A.popTryAt || 0)) {
       A.popTryAt = now + 420;
       if (Math.random() < 0.6) {
@@ -8955,8 +9272,8 @@ class ArenaScene extends Phaser.Scene {
     // ---- 4) 破防：对方蹲防 → 跳入；站防 → 下段 ----
     // v424：对手保持蹲防时，射程放宽（跳入是主动接近）+ 冷却缩短，不然 AI 25 秒只跳 3 次
     const crouchHold = !!seen.pCrouch;
-    const mixCd = crouchHold ? 420 : (this._aiStandBlkRate(A) >= 0.55 ? 520 : 800);   // v829：经常站防 → 更勤偷下盘
-    if (lv >= 2 && (crouchHold ? gap < reachH * 2.2 : gap < reachH * 1.25) &&
+    const mixCd = crouchHold ? 360 : (this._aiStandBlkRate(A) >= 0.55 ? 520 : 800);   // v829：经常站防 → 更勤偷下盘；v838 蹲防反应更快
+    if (lv >= 2 && (crouchHold ? gap < reachH * 3.0 : gap < reachH * 1.25) &&
         now - (A.mixAt || -9999) > mixCd) {
       if (crouchHold) {
         A.mixAt = now;
@@ -8977,9 +9294,11 @@ class ArenaScene extends Phaser.Scene {
         const wBlock = 0.03 + punishedRate * 0.08;
         const wPoke = 0.10;
         const wArc = (lv >= 3 ? 0.10 : 0.04) * jw;
-        let r = Math.random() * (wJump + wThrow + wBack + wBlock + wPoke + wArc);
-        const pick = r < wJump ? 'jump' : ((r -= wJump) < wThrow ? 'throw' : ((r -= wThrow) < wBack ? 'back'
-                   : ((r -= wBack) < wBlock ? 'block' : ((r -= wBlock) < wPoke ? 'poke' : 'arc'))));
+        // v838：对手蹲防且离得较远（> 1.15 个重拳射程）→ 远跳重拳破蹲（上段）
+        const wFar = (gap > reachH * 1.15 && now >= (A.jumpInCd || 0)) ? (((CFG.AI_JUMPIN_FAR_P || [])[lv] || 0) * (0.6 + jw * 0.5)) : 0;
+        let r = Math.random() * (wJump + wThrow + wBack + wBlock + wPoke + wArc + wFar);
+        const pick = r < wFar ? 'farjump' : ((r -= wFar) < wJump ? 'jump' : ((r -= wFar + wJump) < wThrow ? 'throw' : ((r -= wThrow) < wBack ? 'back'
+                   : ((r -= wBack) < wBlock ? 'block' : ((r -= wBlock) < wPoke ? 'poke' : 'arc')))));
         if (pick === 'throw') {
           // 投技无视防御（蹲防也挡不住）：够得着就抓，够不着快速贴过去
           const grabReach = CFG.CHAR_W * (CFG.THROW_REACH_K || 1.65) * 0.95;
@@ -8993,9 +9312,17 @@ class ArenaScene extends Phaser.Scene {
           A.lastStrategy = '贴近准备投';
           return;
         }
+        if (pick === 'farjump') {
+          // v838：远跳重拳 —— 大跳跳进去，空中强制出重拳（上段破蹲防）
+          if (now < (A.jumpInCd || 0)) { A.mixAt = now; return; }
+          this._aiJumpIn(dirToP, true, 'big');
+          A.forceAirHeavy = true;
+          A.lastStrategy = '远跳重拳破蹲';
+          return;
+        }
         if (pick === 'jump' || pick === 'arc') {
           // 远了先贴近，跳过去才够得着
-          if (gap > CFG.CHAR_H * 1.9) {
+          if (gap > CFG.CHAR_H * 2.6) {
             IN.ax = dirToP;
             A.lastStrategy = '贴近准备跳入';
             A.next = 80;
@@ -9003,6 +9330,7 @@ class ArenaScene extends Phaser.Scene {
             return;
           }
           this._aiJumpIn(dirToP, pick === 'arc', pick === 'arc' ? 'big' : null);
+          if (pick === 'jump') A.forceAirHeavy = Math.random() < 0.75;   // v838：破蹲跳入大概率出跳重拳
           A.lastStrategy = pick === 'arc' ? '大跳绕背' : '跳入破蹲';
           return;
         }
@@ -9108,7 +9436,7 @@ class ArenaScene extends Phaser.Scene {
             A.punishKind = 'lunge' + btnL; A.punishAt = now; A.punishOk = true;
             // 命中后在取消窗口接着打（只有真的打中 attackHitDone 才会接）
             const pPlan = (CFG.AI_PLAN_P && CFG.AI_PLAN_P[lv]) || 0;
-            if (lv >= 4 && Math.random() < pPlan) {
+            if (false && lv >= 4 && Math.random() < pPlan) {   // v838：人机不会差合连段（高级连段）
               const cont = (btnL === 'C') ? ['lungeC', 'trendC'] : (btnL === 'B' ? ['lungeB', 'dp'] : null);
               if (cont) A.plan = { seq: cont, i: 1, fired: false, tFire: 0, waitedRaw: false, retryAt: 0, t0: now, id: 'lunge' + btnL, label: '差合连段', onlyCancel: true };
             }
@@ -9273,22 +9601,25 @@ class ArenaScene extends Phaser.Scene {
     }
     // v361：中远距离也有多种"走位语言"，不只是直直走过来
     IN.ax = dirToP;
+    // v838：主动跳入 —— 中远距离都有概率跳进去（落地前出上段；近了小跳 / 远了前大跳）
+    {
+      const jwJ = this._aiJumpWish(A);
+      const pJI = ((CFG.AI_JUMPIN_P || [])[lv] || 0);
+      const foeCrouchJ = !!seen.pCrouch;
+      const pJ = pJI * (foeCrouchJ ? 1.8 : 1) * (0.5 + jwJ * 0.5);
+      const canReachJ = gap <= CFG.CHAR_W * 5.4;
+      if (lv >= 2 && canReachJ && gap > reachH * 1.05 && now >= (A.jumpInCd || 0) && Math.random() < pJ * 0.35) {
+        const bigJ = gap > CFG.CHAR_W * 3.0;
+        this._aiJumpIn(dirToP, bigJ, bigJ ? 'big' : null);
+        A.forceAirHeavy = (foeCrouchJ || bigJ) ? Math.random() < 0.8 : Math.random() < 0.45;
+        A.lastStrategy = bigJ ? '大跳接近' : '小跳接近';
+        return;
+      }
+    }
     if (gap > reachH * 1.5) {
       A.lastStrategy = '冲刺接近';                     // 跑（只有朝敌才跑）
     } else if (gap > reachH * 1.05) {
-      const r2 = Math.random();
-      const jw7 = this._aiJumpWish(A);                       // v829：跳入意愿（自适应）
-      if (lv >= 3 && r2 < 0.05 * jw7 && now >= (A.jumpInCd || 0)) {
-        this._aiJumpIn(dirToP, false);                       // 小跳接近（快、贴地）
-        A.lastStrategy = '小跳接近';
-        return;
-      }
-      if (lv >= 3 && r2 < 0.08 * jw7 && gap > reachH * 1.3 && now >= (A.jumpInCd || 0)) {
-        this._aiJumpIn(dirToP, true);                        // 大跳接近（覆盖距离）
-        A.lastStrategy = '大跳接近';
-        return;
-      }
-      if (lv >= 2 && r2 < 0.12) {
+      if (lv >= 2 && Math.random() < 0.12) {
         A.inCrouchUntil = now + 240;                   // v389：蹲下观察概率 40%→12%（之前老蹲着不动）
         A.lastStrategy = '蹲下观察';
       } else {
@@ -10227,6 +10558,7 @@ class ArenaScene extends Phaser.Scene {
     this._spawnInk(foeSpr.x, foeSpr.y, 8, 0.95);
     this.startHitstop(CFG.OTG_POP_HITSTOP != null ? CFG.OTG_POP_HITSTOP : 2);
     this._popText && this._popText('弹起', foeSpr.x, foeSpr.y - 260, CFG.NIGHT ? '#F2EDE3' : '#111111');
+    if (side === 'p' && this._tut) this._tutOnHit(d, 'pop');   // v838：角色练习 —— 「弹地」事件
     return true;
   }
   // ===== v820：防无限连（同类技能重复 → 僵直变短）=====
@@ -10501,6 +10833,7 @@ class ArenaScene extends Phaser.Scene {
       this.resultTxt.setVisible(false);
       this.resultSub.setVisible(false).setText('');
       this.resultSub2.setVisible(false).setText('');
+      this._winFxHide(); this._perfHide();     // v837
       this.interviewBox.setVisible(false);
       this.interviewTxt.setVisible(false).setText('');
       this._typing = null; this._afterAt = 0; this._afterFn = null;
@@ -11947,6 +12280,8 @@ class ArenaScene extends Phaser.Scene {
   _endSuperCut() {
     const T = this._superCut;
     this._superCut = null;
+    // v837：记下刚结束的大招（归属哪一侧 / 1气还是3气 / 时间）—— 回合结算判定胜利灯颜色用
+    this._lastSuperEnd = { side: (T.atk === this.ctrl) ? 'p' : 'e', kind: (T.kind === 'super3' ? 'super3' : 'super1'), at: this.time.now };
     const atk = T.atk, foe = T.def, dir = T.dir;
     this.attackRequest = null; this._atkPendingInAttack = false;
     if (this.pReq) { this.pReq.attackRequest = null; this.pReq._atkPendingInAttack = false; }
@@ -12345,21 +12680,19 @@ class ArenaScene extends Phaser.Scene {
         const vy = this.target.body.velocity.y;
         // v423：跳入必须"下落段 + 快落地 + 够得着"才按，并且强制上段（air 档 = 上段，能破蹲防）。
         //   旧的 airHang 档是中段（蹲防挡得住）而且前摇 16 帧、几乎在空中打完，永远打不到蹲着的人。
-        const tdv = this.target.body.bottom - this.target.y;      // 当前姿势半高
-        const heightAbove = this.groundY() - (this.target.body.bottom - tdv);
+        const feetH = this.groundY() - this.target.body.bottom;   // v838：脚离地高度（用脚算落地时间才准）
         const SCA = CFG.CHAR_W / 40;
         const rLA = CFG.CHAR_W + ATTACK_DATA.light.hitboxWidth * SCA;
         const rMA = CFG.CHAR_W + ATTACK_DATA.medium.hitboxWidth * SCA;
         // v429：空中攻击是"往下打"——按早了前摇会在空中白白消耗，判定段到来时人已经落地/飘过。
-        //       用下落速度反推"多久后落地"，按招式前摇提前量出手，保证判定段落在贴脸那一刻。
-        const nearEnough = gapA <= rMA * 1.18;    // v830：放宽触发距离（之前常常来不及按就不出手）
-        //       实测：中段前摇 8 帧，判定要落在"人离地 1 个身高以内"才够得着 → 按得再早，判定段也会落到地上空挥。
-        const fallFrames = vy > 0 ? (heightAbove / Math.max(1, vy)) / 0.0167 : 999;
-        const leadFrames = 12;       // v830：10 → 12（中段前摇 5 帧 + 容错）
-        if (vy > 40 && heightAbove < CFG.CHAR_H * 1.4 && fallFrames <= leadFrames && nearEnough) {
+        // v838：改用脚高度算「还有几帧落地」，要求 ≥ 前摇 8 帧左右才按（大跳/远跳也来得及出招）
+        const nearEnough = gapA <= rMA * 1.30;
+        const fallFrames = vy > 40 ? (feetH / Math.max(1, vy)) / 0.0167 : 999;
+        if (vy > 40 && feetH < CFG.CHAR_H * 1.1 && fallFrames <= 15 && fallFrames >= 3 && nearEnough) {
           let keyA = gapA <= rLA * 1.15 ? 'A' : 'B';
           const lvA2 = Math.max(1, Math.min(5, CFG.CPU_LEVEL_C | 0));
-          if (lvA2 >= 2 && Math.random() < (lvA2 >= 3 ? 0.5 : 0.25)) keyA = 'C';   // v830：更爱用跳重拳（3 级起 50%）
+          if (A.forceAirHeavy) { keyA = 'C'; A.forceAirHeavy = false; }             // v838：远跳重拳
+          else if (lvA2 >= 2 && Math.random() < (lvA2 >= 3 ? 0.5 : 0.25)) keyA = 'C';   // v830：更爱用跳重拳（3 级起 50%）
           c2.airAttackForceLow = true;                     // 这一招用 air 档（上段，破蹲防）
           this.aiReq.attackRequest = { A: 'light', B: 'medium', C: 'heavy' }[keyA];
           this.aiReq._atkPendingInAttack = false;
@@ -12443,17 +12776,17 @@ class ArenaScene extends Phaser.Scene {
       } else if (!c2.onGround && c2.fsm.name !== 'ATTACK' && this.time.now > (A.airAtkCd || 0)) {
         const gapA = Math.abs(foeSpr.x - selfSpr.x);
         const vy = selfSpr.body.velocity.y;
-        const tdv = selfSpr.body.bottom - selfSpr.y;
-        const heightAbove = this.groundY() - (selfSpr.body.bottom - tdv);
+        const feetH = this.groundY() - selfSpr.body.bottom;       // v838：脚离地高度
         const SCA = CFG.CHAR_W / 40;
         const rLA = CFG.CHAR_W + ATTACK_DATA.light.hitboxWidth * SCA;
         const rMA = CFG.CHAR_W + ATTACK_DATA.medium.hitboxWidth * SCA;
-        const fallFrames = vy > 0 ? (heightAbove / Math.max(1, vy)) / 0.0167 : 999;
-        if (vy > 40 && heightAbove < CFG.CHAR_H * 1.4 && fallFrames <= 12 && gapA <= rMA * 1.18) {   // v830：同 2P 放宽
+        const fallFrames = vy > 40 ? (feetH / Math.max(1, vy)) / 0.0167 : 999;
+        if (vy > 40 && feetH < CFG.CHAR_H * 1.1 && fallFrames <= 15 && fallFrames >= 3 && gapA <= rMA * 1.30) {   // v838：同 2P
           c2.airAttackForceLow = true;
           let reqA = gapA <= rLA * 1.15 ? 'light' : 'medium';
           const lvA1 = Math.max(1, Math.min(5, CFG.CPU_LEVEL_P | 0));
-          if (lvA1 >= 2 && Math.random() < (lvA1 >= 3 ? 0.5 : 0.25)) reqA = 'heavy';   // v830：更爱用跳重拳（3 级起 50%）
+          if (A.forceAirHeavy) { reqA = 'heavy'; A.forceAirHeavy = false; }            // v838：远跳重拳
+          else if (lvA1 >= 2 && Math.random() < (lvA1 >= 3 ? 0.5 : 0.25)) reqA = 'heavy';   // v830：更爱用跳重拳（3 级起 50%）
           this.pReq.attackRequest = reqA;
           this.pReq._atkPendingInAttack = false;
           A.airAtkCd = this.time.now + 500;
@@ -13202,7 +13535,7 @@ class ArenaScene extends Phaser.Scene {
     let stanceOk = true;
     if (atkType === 'low') stanceOk = crouchBlocking;
     else if (atkType === 'high') stanceOk = !crouchBlocking;
-    const canBlock = c.blocking && stanceOk;
+    const canBlock = c.blocking && stanceOk && !(d && d._mcLunge);   // v838：现代连击重冲刺不可防御
 
     if (canBlock) {
       // ---- 防御成功：扣防御条 + 硬直 + 双方后退 ----
@@ -13951,8 +14284,10 @@ class ArenaScene extends Phaser.Scene {
     const L = T.lesson, st = L.setup || {};
     this._initDummyCfg();
     const useGap = st.tutGap != null;
+    // v838：角色练习（课程 id 以 c_ 开头）关掉「人偶位置锁定」—— 锁定会把假人钉在原地，被推进/击退的连段接不上
+    const _isCharLesson = !!(L.id && String(L.id).indexOf('c_') === 0);
     const patch = {
-      move: st.move || 'idle', pos: useGap ? 'origin' : (st.pos || 'origin'), posLock: (st.posLock !== false),
+      move: st.move || 'idle', pos: useGap ? 'origin' : (st.pos || 'origin'), posLock: (st.posLock != null) ? !!st.posLock : !_isCharLesson,
       posture: st.posture || 'stand', guard: !!st.guard,
       autoAtk: !!st.autoAtk, atkTypes: st.atkTypes || ['light'],
       delayMin: st.delayMin != null ? st.delayMin : 400,
@@ -13966,7 +14301,7 @@ class ArenaScene extends Phaser.Scene {
     this.setDummyCfg(patch);
     if (useGap) this._teleportDummyTo(this.player.x + (st.tutGap || 200));
     if (st.tutWall) { const wW = this._dummyWalls(); this.player.x = wW.R - 190; if (this.player.body.reset) this.player.body.reset(this.player.x, this.player.y); this._teleportDummyTo(wW.R); }   // v822：版边课：双方都贴右墙
-    CFG.AUTO_COMBO = !!st.autoCombo;
+    CFG.AUTO_COMBO = autoComboMode(st.autoCombo);   // v837：连击模式（教学里 true = 简易）
     CFG.TRAIN_INF_METER = (st.infMeter !== false);
     CFG.TRAIN_DUMMY_HP = 'invuln';         // 教学：假人不掉血
     CFG.TRAIN_DEBUG = false;               // 教学：不显示调试数据
@@ -14002,7 +14337,7 @@ class ArenaScene extends Phaser.Scene {
     const T = this._tut;
     if (T && T.demo && this.ctrl) this.ctrl._inpSrc = this.humanIn || null;
     this._tut = null;
-    CFG.AUTO_COMBO = false;
+    CFG.AUTO_COMBO = 0;   // v837
     this._initDummyCfg();
     this._dmReset();
     this._frozen = false;
@@ -14087,6 +14422,9 @@ class ArenaScene extends Phaser.Scene {
     if (g.unbuffed && ev.buffed) return false;
     if (g.airFrom != null && i >= g.airFrom && !ev.targetAir) return false;
     if (g.wake) { if (!ev.targetWake) return false; }
+    if (tok === 'pop') return ev.kind === 'pop';                       // v838：爆气普攻弹地
+    if (tok === 'air') return !!ev.air;
+    if (tok === 'airLight' || tok === 'airMedium' || tok === 'airHeavy') return !!ev.air && ev.key === tok.slice(3).toLowerCase();
     if (tok === 'light' || tok === 'medium' || tok === 'heavy') return ev.key === tok;
     if (tok === 'trend') return ev.kind === 'trend';
     if (tok === 'trendA' || tok === 'trendB' || tok === 'trendC') return ev.kind === 'trend' && ev.trendBtn === tok.slice(-1);
@@ -14136,9 +14474,9 @@ class ArenaScene extends Phaser.Scene {
         } else if (g.t === 'seq') {
           // v822：角色练习 —— 按顺序在同一串连段里打出指定招式（token 见 _tutTokMatch）
           const seq = g.seq || [];
-          if (g._last && ev.now - g._last > 2400) g.prog = 0;
+          if (g._last && ev.now - g._last > 3600) g.prog = 0;   // v838：长连段（升龙→落地捡起）间隔放宽
           let idx = g.prog || 0;
-          if (idx > 0 && !this._comboAlive('p')) idx = 0;   // 连段断了 → 从头数
+          if (idx > 0 && !this._comboAlive('p') && !(ev.kind === 'super1' || ev.kind === 'super3')) idx = 0;   // 连段断了 → 从头数（大招命中按演出算，看目标时间窗口）
           if (this._tutTokMatch(seq[idx], ev, g, idx)) {
             g.prog = idx + 1; g._last = ev.now;
             if (g.prog >= seq.length) ok = true;
@@ -14384,7 +14722,7 @@ class ArenaScene extends Phaser.Scene {
     else if (name === 'charge') this._aiCmd('p', 'charge');
   }
   _tutCmdExp(tok) {
-    const m = { light: 'light', medium: 'medium', heavy: 'heavy', trendA: 'trend_a', trendB: 'trend_b', trendC: 'trend_c',
+    const m = { light: 'light', medium: 'medium', heavy: 'heavy', pop: 'medium', trendA: 'trend_a', trendB: 'trend_b', trendC: 'trend_c',
       lungeA: 'lunge_a', lungeB: 'lunge_b', lungeC: 'lunge_c', dp: 'dp', throw: 'throw', super1: 'super1', super3: 'super3' };
     return m[tok] || '';
   }
@@ -14545,24 +14883,47 @@ class ArenaScene extends Phaser.Scene {
         const tok = seq[CB.i];
         const exp = this._tutCmdExp(tok);
         const LVL = { light: 1, medium: 2, heavy: 3 };
+        const foeDirC = Math.sign(this.target.x - this.player.x) || 1;
+        const facingOkC = (c.facing === foeDirC);
+        const prevTokC = (CB.i > 0) ? seq[CB.i - 1] : '';
+        const groundedC = (st === 'IDLE' || st === 'WALK' || st === 'RUN' || st === 'CROUCH');   // v838：跑起来也要继续喂方向
+        const gapC = Math.abs(this.target.x - this.player.x);
+        if (!CB.fired && groundedC && facingOkC && this.ctrl2.fsm.name === 'KNOCKDOWN' &&
+            ((tok === 'pop' && gapC > 205) || (tok === 'lungeC' && (prevTokC === 'dp' || prevTokC === 'pop') && gapC > 290))) {
+          PI.ax = foeDirC; PI.hasDir = true; PI.mag = 1; PI.factor = 1;   // v838：对手被击退远了 → 先跑过去再弹地 / 捡起
+          if (!CB.walkTap) { PI.doubleTap = foeDirC; CB.walkTap = true; }   // 双击前 = 起跑（赶在对手起身前贴近）
+        } else if (CB.walkTap && !(this.ctrl2.fsm.name === 'KNOCKDOWN')) {
+          CB.walkTap = false;
+        }
         if (!CB.fired) {
           let can = false;
-          if (CB.i === 0) can = (this.hitstopTimer <= 0) && (st === 'IDLE' || st === 'WALK' || st === 'CROUCH' || st === 'RUN');
-          else {
-            const prevTok = seq[CB.i - 1];
-            const prevSuper = (prevTok === 'super1' || prevTok === 'super3');
-            const prevThrow = (prevTok === 'throw');
-            if (prevSuper || prevThrow) can = (!this._superCut && !this._throwCut && st !== 'ATTACK' && st !== 'THROW' && this.hitstopTimer <= 0);
+          if (tok === 'super1' && prevTokC === 'dp') {
+            // v838：升龙（落地）之后接 1 气 —— 只在落地站稳的那一帧按（不浪费硬直/不误出招）
+            can = this.hitstopTimer <= 0 && groundedC && c.onGround && facingOkC && now > (CB.retryAt || 0);
+          } else if (tok === 'pop') {
+            // v838：弹地 —— 对手躺地 + 我方落地站好 + 贴近（1.5 身位内）→ 按中拳弹起
+            can = this.hitstopTimer <= 0 && groundedC && c.onGround && facingOkC && gapC <= 205 && this.ctrl2.fsm.name === 'KNOCKDOWN' && now > (CB.retryAt || 0);
+          } else if (tok === 'lungeC' && (prevTokC === 'dp' || prevTokC === 'pop')) {
+            // v838：重推捡起 —— 必须等对手真的躺下、自己落地站稳
+            can = this.hitstopTimer <= 0 && groundedC && c.onGround && facingOkC && this.ctrl2.fsm.name === 'KNOCKDOWN' && now > (CB.retryAt || 0);
+          } else if (CB.i === 0) {
+            can = (this.hitstopTimer <= 0) && (st === 'IDLE' || st === 'WALK' || st === 'CROUCH' || st === 'RUN') && facingOkC;
+          } else {
+            const prevSuper = (prevTokC === 'super1' || prevTokC === 'super3');
+            const prevThrow = (prevTokC === 'throw');
+            if (prevSuper || prevThrow) can = (!this._superCut && !this._throwCut && st !== 'ATTACK' && st !== 'THROW' && this.hitstopTimer <= 0 && facingOkC);
             else if (this.hitstopTimer <= 0 && st === 'ATTACK' && c.attackData && c.attackHitDone &&
                      c.attackFrame > c.attackData.startup + c.attackData.active) {
-              // 取消窗口：普攻按 CANCEL_LEVEL 判断能不能取消；取消不了就等收招后从 IDLE 出
-              if (LVL[tok]) {
+              if (!facingOkC) { CB.waitedRaw = true; }   // 突进穿过对手还没翻面 → 等收招后从 IDLE 再出
+              else if (LVL[tok] && !(c.attackData && (c.attackData.trend || c.attackData.lunge || c.attackData.dp))) {
+                // 取消窗口：普攻按 CANCEL_LEVEL 判断能不能取消；取消不了就等收招后从 IDLE 出
+                // （潮流 / 突进 / 升龙 有自己的取消规则，直接按下让它们自己判）
                 const lvCur = (typeof CANCEL_LEVEL !== 'undefined' ? CANCEL_LEVEL[baseKeyOf(c.attackType)] : 0) || 1;
                 if (LVL[tok] > lvCur) can = true; else CB.waitedRaw = true;
-              } else can = true;     // 指令技 / 投技 / 大招：自身有取消判断，窗口一到就按
-            } else if (this.hitstopTimer <= 0 && (st === 'IDLE' || st === 'WALK' || st === 'CROUCH') && (cmd.raw || CB.waitedRaw)) can = true;
+              } else can = true;     // 指令技 / 投技 / 大招 / 潮流后追打：窗口一到就按
+            } else if (this.hitstopTimer <= 0 && groundedC && (cmd.raw || CB.waitedRaw) && facingOkC) can = true;
           }
-          if (can) { this._tutFireCmd(tok); CB.fired = true; CB.tFire = now; }
+          if (can) { this._tutFireCmd(tok === 'pop' ? 'medium' : tok); CB.fired = true; CB.tFire = now; CB.retryAt = 0; }
         } else {
           const isSup = (tok === 'super1' || tok === 'super3');
           if (isSup && this._superCut) { CB.cut = true; CB.i++; CB.fired = false; CB.waitedRaw = false; break; }
@@ -14571,8 +14932,8 @@ class ArenaScene extends Phaser.Scene {
                         : (tok === 'charge') ? (st === 'CHARGE')
                         : (exp && (c.attackType || '') === exp);
           if (started) { CB.i++; CB.fired = false; CB.waitedRaw = false; }
-          else if (now - CB.tFire > 220 && this.hitstopTimer <= 0) { CB.fired = false; CB.waitedRaw = true; }
-          if (now - CB.tFire > 2500) CB.fired = false;
+          else if (now - CB.tFire > 220 && this.hitstopTimer <= 0) { CB.fired = false; CB.waitedRaw = true; CB.retryAt = now + 60; }
+          if (now - CB.tFire > 2500) { CB.fired = false; CB.retryAt = now + 80; }
         }
         break;
       }
@@ -14999,6 +15360,9 @@ class ArenaScene extends Phaser.Scene {
     if (this.hitbox) this.hitbox.setVisible(false);
     this._hitstopPaused = false;
     this._atkBuf = null;                    // v831：新对局/演出复位时清掉预输入缓冲
+    if (this._winFxHide) this._winFxHide();
+    if (this._perfHide) this._perfHide();
+    this._mc = null;                        // v837：现代连击链清空
   }
 
   // ===================== v824：TAS 游戏速度（自由练习慢放） =====================
@@ -15198,7 +15562,12 @@ class ArenaScene extends Phaser.Scene {
                                                 jumpPressed: false, hasDir: false, doubleTap: 0, upBack: false });
     if (this.netReq) { this.netReq.attackRequest = null; this.netReq._atkPendingInAttack = false; this.netReq._pHbLive = null; this.netReq._atkHeldKey = null; }
     this._netRtt = null;
-    if (this.netPingTxt) this.netPingTxt.setVisible(false);
+    if (this.netPingL) this.netPingL.setVisible(false);
+    if (this.netPingR) this.netPingR.setVisible(false);
+    // v837：新对局 —— 胜利灯清零 / 播报隐藏
+    this._winLights = { p: [], e: [] };
+    this._winLightAnim = null; this._lastSuperEnd = null; this._roundPerfect = false;
+    this._winFxHide(); this._perfHide();
     this._aiReqCd = 0; this._aiAtkCd = 0; this._aiWake = null;
     this._aiWakeBy = { p: null, e: null };   // v676：起身计划按侧存
     this._aiMixAt = 0;
@@ -15518,6 +15887,7 @@ class ArenaScene extends Phaser.Scene {
     this._checkRoundEnd();
     this._updateFall(delta);
     this._updateTyping();
+    this._updateWinFx();               // v837：胜利播报（WIN 贴纸 / 金色 PERFECT）动画
     this._updateBlackout();
 
     if (this._matchRunning && !this._timerInfinite && !this._intro && !this._roundOver) this._roundAcc += delta;
@@ -15596,7 +15966,9 @@ class ArenaScene extends Phaser.Scene {
     let upBack = false;
     {
       const hf = Math.hypot(ax, ay) > 0 ? Math.abs(ax) / Math.hypot(ax, ay) : 0;
-      const facingNow = (this.ctrl && this.ctrl.facing) || 1;
+      // v842：用「人类操作那一侧」的朝向判后跳（以前固定读 1P ctrl.facing → 联机 2P 面朝左时按 ←+↑ 前跳被当成后撤步）
+      const hcFace = (!CFG.P_IS_CPU) ? this.ctrl : ((!CFG.C_IS_CPU && this.ctrl2) ? this.ctrl2 : this.ctrl);
+      const facingNow = (hcFace && hcFace.facing) || (this.ctrl && this.ctrl.facing) || 1;
       upBack = upHeld && hf >= (CFG.JOY_HFRAC_FWD || 0.26) && (ax * facingNow) < 0;
     }
     this.inputState = { ax, ay, mag, factor, upMag, upHeld, jumpPressed, hasDir, doubleTap, upBack };
@@ -15826,6 +16198,7 @@ class ArenaScene extends Phaser.Scene {
       return;
     }
 
+    this._tickModernCombo();           // v837：现代简易连击（逐段推进）
     this._tickAtkBuffer();             // v830：人类预输入缓冲在状态机之前结算
     // v377：把 AI 的输入翻译成 ctrl2 的 inputState，然后跑同一个状态机
     if (CFG.P2_FSM && this.ctrl2) {
@@ -16495,7 +16868,9 @@ window.addEventListener('load', () => {
     var pendingMatch = null;   // 人机对战：开局参数，由 enterGame 消费
 
     // ===================== v793：自由练习 —— 基础配置 / 选人 =====================
-    var trainCfg = { dummyHp: 'auto', debug: 'on', autoCombo: 'off', infMeter: 'on', speed: '1' };
+    var trainCfg = { dummyHp: 'auto', debug: 'on', autoCombo: '0', infMeter: 'on', speed: '1' };
+    // v837：连击模式归一化（0 关 / 1 简易 / 2 现代；旧的 true 当 1）
+    function cmode(v) { return v === true ? 1 : Math.max(0, Math.min(2, parseInt(v, 10) || 0)); }
     function wireChoice(id, fn) {
       var box = document.getElementById(id);
       box.addEventListener('click', function (e) {
@@ -16574,7 +16949,7 @@ window.addEventListener('load', () => {
       if (F) {
         F.CFG.P_COLOR = COLS[trainPick.pColor].hex;
         F.CFG.T_COLOR = COLS[trainPick.cColor].hex;
-        F.CFG.AUTO_COMBO = (trainCfg.autoCombo === 'on');
+        F.CFG.AUTO_COMBO = cmode(trainCfg.autoCombo);   // v837：连击模式 0/1/2
         F.CFG.TRAIN_DUMMY_HP = trainCfg.dummyHp;
         F.CFG.TRAIN_DEBUG = (trainCfg.debug !== 'off');
         F.CFG.TRAIN_INF_METER = (trainCfg.infMeter !== 'off');
@@ -16649,9 +17024,9 @@ window.addEventListener('load', () => {
       F.CFG.P_IS_CPU = !!cfg.pIsCpu; F.CFG.C_IS_CPU = !!cfg.cIsCpu;
       F.CFG.P_COLOR = cfg.pHex != null ? cfg.pHex : 0x2AA7C0;
       F.CFG.T_COLOR = cfg.tHex != null ? cfg.tHex : 0xE0404A;
-      F.CFG.AUTO_COMBO = !!cfg.auto;
-      F.CFG.AUTO_COMBO_P = (cfg.pAuto != null) ? !!cfg.pAuto : !!cfg.auto;   // v834：联机按侧简易连击
-      F.CFG.AUTO_COMBO_C = (cfg.tAuto != null) ? !!cfg.tAuto : !!cfg.auto;
+      F.CFG.AUTO_COMBO = cmode(cfg.auto);
+      F.CFG.AUTO_COMBO_P = (cfg.pAuto != null) ? cmode(cfg.pAuto) : cmode(cfg.auto);   // v837：联机按侧连击模式 0/1/2
+      F.CFG.AUTO_COMBO_C = (cfg.tAuto != null) ? cmode(cfg.tAuto) : cmode(cfg.auto);
       F.CFG.ROUND_TIME = cfg.seconds | 0;
       F.CFG.WIN_ROUNDS = (cfg.winRounds | 0) || 2;
       F.CFG.START_METER = cfg.startMeter | 0;
@@ -16694,7 +17069,7 @@ window.addEventListener('load', () => {
       var F = window.FG; if (!F) return { seconds: 99, winRounds: 2, auto: false, quality: 0, startMeter: 0, keepMeter: true, pHex: 0x2AA7C0, tHex: 0xE0404A };
       var C = F.CFG;
       return {
-        seconds: C.ROUND_TIME || 99, winRounds: C.WIN_ROUNDS || 2, auto: !!C.AUTO_COMBO, quality: C.RENDER_SCALE || 0,
+        seconds: C.ROUND_TIME || 99, winRounds: C.WIN_ROUNDS || 2, auto: cmode(C.AUTO_COMBO), quality: C.RENDER_SCALE || 0,
         startMeter: 0, keepMeter: false, pHex: C.P_COLOR, tHex: C.T_COLOR,
       };
     };
@@ -17044,13 +17419,19 @@ window.addEventListener('load', () => {
     document.getElementById('netBack').addEventListener('click', showFight);
     document.getElementById('btnNetLanBack').addEventListener('click', function () { showMenuEl('pageNet'); });
     document.getElementById('btnNetWanBack').addEventListener('click', function () { showMenuEl('pageNet'); });
-    document.getElementById('btnNetWaitBack').addEventListener('click', function () {
+    // v837：等待页 返回/取消 —— 按联机类型回对应页面（远程 → 远程联机页；局域网 → 局域网/网络对战页）
+    function netWaitExitPage() {
+      var wt = (window.Net && window.Net._state) ? window.Net._state.netType : 'lan';
       if (window.Net) window.Net.cancel();
-      showMenuEl('pageNet');
+      return wt === 'wan' ? 'pageNetWan' : null;
+    }
+    document.getElementById('btnNetWaitBack').addEventListener('click', function () {
+      var pg = netWaitExitPage();
+      showMenuEl(pg || 'pageNet');
     });
     document.getElementById('btnNetWaitCancel').addEventListener('click', function () {
-      if (window.Net) window.Net.cancel();
-      showMenuEl('pageNetLan');
+      var pg = netWaitExitPage();
+      showMenuEl(pg || 'pageNetLan');
     });
     // 房间号输入框：只留数字，最多 4 位
     ['inLanCode', 'inWanCode'].forEach(function (id) {
@@ -17161,9 +17542,8 @@ window.addEventListener('load', () => {
 
     function showChar() {
       if (window.__netCharState && window.__netCharState.active) { paintChars(); return; }   // 联机选人由 __netOpenChar 管
-      pick.auto = false;      // v834：简易连击默认关（不残留上次的值）
-      var _tg0 = document.getElementById('autoCombo');
-      if (_tg0) { _tg0.classList.remove('on'); _tg0.querySelector('span').textContent = '关'; }
+      pick.auto = 0;          // v834/v837：连击模式默认关（不残留上次的值）
+      paintComboSeg(0);
       showMenuEl('pageChar');
       paintChars();
     }
@@ -17799,15 +18179,24 @@ window.addEventListener('load', () => {
     document.getElementById('btnSetP').addEventListener('click', function () { openSheet('p'); });
     document.getElementById('btnSetC').addEventListener('click', function () { openSheet('c'); });
 
-    var tg = document.getElementById('autoCombo');
-    tg.addEventListener('click', function () {
-      pick.auto = !pick.auto;
-      tg.classList.toggle('on', pick.auto);
-      tg.querySelector('span').textContent = pick.auto ? '开' : '关';
-      if (window.__netOnPickChange) window.__netOnPickChange();   // v834：联机同步简易连击
-      pressSfx(pick.auto ? 900 : 560, .07, 'square', .03);
-      sfx(pick.auto ? 620 : 240, .09, 'triangle', .04);
-    });
+    // v837：连击模式 关/简易/现代（0/1/2）
+    function paintComboSeg(m) {
+      var seg = document.getElementById('segComboMode'); if (!seg) return;
+      m = cmode(m);
+      [].forEach.call(seg.children, function (b) { b.classList.toggle('on', parseInt(b.dataset.v, 10) === m); });
+    }
+    (function () {
+      var seg = document.getElementById('segComboMode'); if (!seg) return;
+      seg.addEventListener('click', function (e) {
+        var b = e.target.closest('button'); if (!b) return;
+        var m = cmode(b.dataset.v);
+        pick.auto = m;
+        paintComboSeg(m);
+        if (window.__netOnPickChange) window.__netOnPickChange();   // v834/v837：联机同步连击模式
+        pressSfx(m === 2 ? 1040 : (m === 1 ? 860 : 560), .07, 'square', .03);
+        sfx(m === 2 ? 720 : (m === 1 ? 560 : 240), .09, 'triangle', .04);
+      });
+    })();
 
     document.getElementById('btnSheetClose').addEventListener('click', function () {
       sheet.hidden = true; pressSfx(380, .05, 'square', .02);
@@ -17859,7 +18248,7 @@ window.addEventListener('load', () => {
       if (F) {
         F.CFG.P_COLOR = COLS[pick.color].hex;    // v273：COLS 现在是对象，取 .hex
         F.CFG.T_COLOR = COLS[pick.aiColor].hex;
-        F.CFG.AUTO_COMBO = pick.auto;
+        F.CFG.AUTO_COMBO = cmode(pick.auto);
         F.CFG.RENDER_SCALE = quality;
         F.CFG.P_IS_CPU = pick.pCpu;
         F.CFG.C_IS_CPU = pick.cCpu;
@@ -18095,13 +18484,17 @@ window.addEventListener('load', () => {
         setup: { timer: true }, goals: [{ t: 'ack', text: '看完介绍，点「明白了」' }] },
       { id: 'meter', group: '认识界面', title: '认识能量', sub: '血条下面的 6 格气', kind: 'ack', demo: false,
         desc: '血条下面那排小格就是能量，一共 6 格最多 120。打中对手、挨打、成功防御都会涨气。',
-        usage: '消耗：<b>炸气</b> 2 格（40）· <b>爆气</b> 2 格（40）· <b>普通必杀</b> 2 格（40，俗称 1 气）· <b>终极必杀</b> 6 格（120，俗称 3 气）。',
+        usage: '消耗：<b>炸气</b> 2 格（40）· <b>爆气</b> 2 格（40）· <b>普通必杀</b> 2 格（40，俗称 1 气）· <b>终极必杀</b> 6 格（120，俗称 3 气；<b>爆气状态只要 4 格</b> 80）。<br>连段修正：1 气大招有 <b>20% 免疫</b>（少扣 20%）；3 气大招有 <b>40% 减免</b>。',
         setup: {}, goals: [{ t: 'ack', text: '看完介绍，点「明白了」' }] },
       { id: 'comboUI', group: '认识界面', title: '认识攻击计数器', sub: '连击 · 伤害 · 倍率', kind: 'ack', demo: false,
         desc: '打中对手时屏幕中间会弹出计数器：<b>N COMBO</b> 表示连击数，还有累计伤害和这一下的倍率（×0.95 这种）。',
-        usage: '连段越长，后面的招伤害越低（<b>连段修正</b>，最低 20%）；首击不打折。相杀、被防不计入连击。',
+        usage: '连段越长，后面的招伤害越低（<b>连段修正</b>，最低 20%）；首击不打折；1 气 / 3 气大招分别有 20% / 40% 豁免。相杀、被防不计入连击。<br>连击按<b>僵直</b>判定：对手还在受击僵直（含僵直收尾、倒地）都算同一串，僵直结束后一小会儿（约 150ms）再打中还算连段；对手起身后再打中 → 新连段。同一串里反复用同一类招式（普攻 / 潮流 / 突进 / 升龙）→ 僵直会变短（<b>防无限连</b>，可在设置 → 系统设置开关）。',
         setup: {}, goals: [{ t: 'ack', text: '看完介绍，点「明白了」' }] },
 
+      { id: 'winLight', group: '认识界面', title: '认识胜利灯', sub: '气条外侧的小圆点 · WIN 播报', kind: 'ack', demo: false,
+        desc: '两边气条的<u>外侧</u>有一排小圆点，叫<b>胜利灯</b> —— 数量等于这一场需要的胜场数（1~5，人机对战默认 2）。<br>每赢一回合点亮一个：回合结束时先点亮并播报，再弹出<b>胜负已分</b>。',
+        usage: '胜利灯颜色 = 这一胜的含金量：<b>绿色</b>普通击杀 · <b>橙色</b> 1 气大招击杀 · <b>深橙</b> 3 气大招击杀 · <b>金色</b>完美胜利（本局没掉一点血）。<br>点亮后屏幕还会弹 <b>1P WIN / 2P WIN</b> 大贴纸；完美胜利额外弹金色 <b>PERFECT</b>。',
+        setup: {}, goals: [{ t: 'ack', text: '看完介绍，点「明白了」' }] },
       // ---------- 基础移动 ----------
       { id: 'moveFwd', group: '基础移动', title: '前移动', sub: '朝对手走', kind: 'move', demo: true,
         desc: '朝对手方向推摇杆（或按方向键 / 键盘 →）就会往前走。',
@@ -18188,15 +18581,15 @@ window.addEventListener('load', () => {
       // ---------- 进阶技巧 ----------
       { id: 'cancel', group: '进阶技巧', title: '爬升取消', sub: 'C取消B取消A · 轻→中→重', kind: 'cancel', demo: true,
         desc: '<b>爬升取消</b>：轻 A 打中后可以立刻取消出中 B，中 B 打中后再取消出重 C（<b>C 取消 B 取消 A</b>，越接越重）。',
-        usage: '先按 A 打中，马上按 B，再按 C —— 按顺序 A → B → C 连出来（轻→中→重 235 伤害）。',
+        usage: '先按 A 打中，马上按 B，再按 C —— 按顺序 A → B → C 连出来（轻→中→重 240 伤害）。',
         setup: { tutGap: 210 }, goals: [{ t: 'chain', keys: ['light', 'medium', 'heavy'], cancel: true, text: '打出 轻→中→重 取消连（A→B→C）' }] },
-      { id: 'autoCombo', group: '进阶技巧', title: '简易连击模式', sub: '连按同一个键自动接下一档', kind: 'autoCombo', demo: true,
-        desc: '<b>简易连击</b>：命中后连按同一个键，会自动接下一档（A→B→C），新手也能轻松打出三段连。',
-        usage: '这门课已经帮你打开了简易连击：贴近假人，<b>有节奏地连按三下轻攻击 A</b>（大约 0.25 秒一下）就会自动 A→B→C。',
+      { id: 'autoCombo', group: '进阶技巧', title: '连击模式（简易 / 现代）', sub: '关 / 简易 / 现代 三档', kind: 'autoCombo', demo: true,
+        desc: '<b>连击模式</b>有三档（设置 → 角色 ☰ 面板 / 自由练习配置 / 联机选人页都能选）：<br>· <b>关</b>：普通输入。<br>· <b>简易</b>：命中后连按同一个键（或不比当前更重的键），自动接下一档（轻 → 中 → 重）。<br>· <b>现代</b>：<b>连点任意攻击键</b>一路接 <b>轻 → 中 → 重 → 突进·重（重冲刺）→（有 1 气时）1 气大招</b>；命中 / 被防 / 挥空都会继续，重冲刺被防也会压着打完（不可防御）。',
+        usage: '这门课已经帮你打开了<b>简易</b>连击：贴近假人，<b>有节奏地连按三下轻攻击 A</b>（大约 0.25 秒一下）就会自动 A→B→C。想试现代连击，可以在自由练习配置里把「连击模式」调成「现代」再狂点 A。',
         setup: { tutGap: 210, autoCombo: true }, goals: [{ t: 'chain', keys: ['light', 'medium', 'heavy'], text: '连按三下 A 打出 A→B→C' }] },
-      { id: 'throwTech', group: '进阶技巧', title: '投技与拆投', sub: 'A→B 抓人 · 被投时 A+B 拆', kind: 'throwTech', demo: true,
-        desc: '<b>投技</b>：贴身时 A 滑 B（或 A 后马上 B）抓住对手摔出去 —— 无视防御！<b>拆投</b>：看到对方投技，在抓到你的一瞬间按 A + B 拆掉。',
-        usage: '第一步：贴近用投技（A→B）抓住假人一次；第二步：假人会回投你，看它伸手时快速按 A、B 拆投。',
+      { id: 'throwTech', group: '进阶技巧', title: '投技与拆投', sub: 'A→B 抓人 · 射程 288 · 被投时 A+B 拆', kind: 'throwTech', demo: true,
+        desc: '<b>投技</b>：贴身时 A 滑 B（或 A 后马上 B）抓住对手摔出去 —— 无视防御！<b>射程 288，比轻拳（266）还远一点</b>；被防住也没关系（投技无视防御）。<br><b>拆投</b>：看到对方投技，在被抓到的 <b>20 帧（≈0.33 秒）</b>内按 A + B 拆掉。',
+        usage: '第一步：贴身用投技（A→B）抓住假人一次；第二步：假人会回投你，看它伸手时快速按 A、B 拆投。<br>注意：抓在受击硬直里的对手无法拆投；投空硬直 16 帧，会被确反。',
         setup: { tutGap: 200 }, goals: [
           { t: 'hit', kind: 'throw', text: '第一步：用投技（A→B）抓住假人' },
           { t: 'tech', text: '第二步：假人回投时按 A + B 拆投' },
@@ -18229,7 +18622,7 @@ window.addEventListener('load', () => {
         setup: { tutGap: 300 }, goals: [{ t: 'hit', kind: 'super1', text: '用普通必杀技（D→A→B→C）打中假人' }] },
       { id: 'super3', group: '必杀与强化', title: '终极必杀技（3气）', sub: '连点 5 下 D · 6 格气', kind: 'super3', demo: true,
         desc: '<b>终极必杀技</b>：消耗 6 格气（120，俗称 3 气）。输入<b>连点 5 下 D</b>：停帧特写「是时候了」+ 鞭尸升龙连段（690 伤害）。',
-        usage: '连点 5 下 D 打中假人（离近一点）。进阶：强化潮流 C 命中后接终极必杀。',
+        usage: '连点 5 下 D 打中假人（离近一点）。进阶：爆气状态下 <b>潮流·轻 / 中 / 重任意一档</b>命中后都能取消成终极必杀（爆气时只要 4 格气）。',
         setup: { tutGap: 200 }, goals: [{ t: 'hit', kind: 'super3', text: '用终极必杀技（5 下 D）打中假人' }] },
     ];
 
@@ -18272,8 +18665,8 @@ window.addEventListener('load', () => {
           { t: 'hit', kind: 'lunge', lungeBtn: 'B', text: '突进·中（B 滑 D）命中' },
         ],
         demoScript: [{ t: 'combo', seq: ['lungeA'] }, { t: 'combo', seq: ['lungeB'], raw: true }] },
-      { id: 'c_lungeC', group: '基础篇', title: '突进 · 重', sub: 'C 滑 D · 冲得最远', kind: 'cmd', demo: true,
-        desc: '<b>突进·重</b>：冲得最远的一记重冲刺（伤害 140）。爆气后会变成带格挡的强化版。',
+      { id: 'c_lungeC', group: '基础篇', title: '突进 · 重（重推）', sub: 'C 滑 D · 冲得最远', kind: 'cmd', demo: true,
+        desc: '<b>突进·重</b>（俗称重推）：冲得最远的一记重冲刺（伤害 140）。爆气后会变成带格挡的强化版。',
         usage: '把 C <b>滑到 D</b>（不按向下）。用突进·重打中假人一次。',
         setup: { tutGap: 280 },
         goals: [{ t: 'hit', kind: 'lunge', lungeBtn: 'C', text: '突进·重（C 滑 D）命中' }],
@@ -18284,8 +18677,8 @@ window.addEventListener('load', () => {
         setup: { tutGap: 230 },
         goals: [{ t: 'hit', kind: 'dp', text: '升龙（B 滑 C）命中' }],
         demoScript: [{ t: 'combo', seq: ['dp'] }] },
-      { id: 'c_throw', group: '基础篇', title: '投技', sub: 'A 滑 B · 无视防御', kind: 'cmd', demo: true,
-        desc: '<b>投技</b>：贴身时 A 滑 B（或 A 后马上 B）抓住对手摔出去 —— <b>无视防御</b>！射程比轻拳短一点，要贴身。',
+      { id: 'c_throw', group: '基础篇', title: '投技', sub: 'A 滑 B · 无视防御 射程 288', kind: 'cmd', demo: true,
+        desc: '<b>投技</b>：A 滑 B（或 A 后马上 B）抓住对手摔出去 —— <b>无视防御</b>！射程 288，比轻拳（266）还远一点；被投前 20 帧（≈334ms）内按 A+B 可以<b>拆投</b>。',
         usage: '贴近假人，用 <b>A 滑 B</b> 抓住它一次。',
         setup: { tutGap: 200 },
         goals: [{ t: 'hit', kind: 'throw', text: '用投技（A 滑 B）抓住假人' }],
@@ -18293,7 +18686,7 @@ window.addEventListener('load', () => {
 
       // ---------------- 爆气篇 ----------------
       { id: 'c_charge', group: '爆气篇', title: '爆气', sub: 'C→B→A · 强化 6 秒', kind: 'charge', demo: true,
-        desc: '<b>爆气</b>（C→B→A）：消耗 2 格气，进入<b>爆气强化状态</b> 6 秒 —— 出招前后摇 ×0.9、移速 +10%、潮流前摇变长但全程无敌、升龙更强、投技范围 +20%，身上冒光环。',
+        desc: '<b>爆气</b>（C→B→A）：消耗 2 格气，进入<b>爆气强化状态</b> 6 秒 —— 出招前后摇 ×0.9、移速 +10%、潮流前摇变长但全程无敌、升龙更强、投技范围 +20%、普攻能把躺地对手<b>弹起</b>，身上冒光环。',
         usage: '快速依次按 C、B、A 发动爆气。之后的爆气篇课程默认就处在爆气状态。',
         setup: {},
         goals: [{ t: 'buffed', text: '发动一次爆气（C→B→A）' }],
@@ -18324,30 +18717,6 @@ window.addEventListener('load', () => {
         setup: { tutGap: 210 },
         goals: [{ t: 'seq', seq: ['light', 'medium', 'heavy'], text: '打出 轻 → 中 → 重（A→B→C）' }],
         demoScript: [{ t: 'combo', seq: ['light', 'medium', 'heavy'] }] },
-      { id: 'c_abcLunge', group: '中级篇', title: '轻 → 中 → 重 → 重冲刺', sub: 'A B C 后接 C 滑 D · 346 伤害', kind: 'combo', demo: true,
-        desc: '轻中重打完后，追一记<b>突进·重（重冲刺，C 滑 D）</b>收尾：推进 360，伤害 <b>346 / 4 击</b>。',
-        usage: '先打 A → B → C，重拳命中后马上 <b>C 滑 D</b>（突进·重）。',
-        setup: { tutGap: 210 },
-        goals: [{ t: 'seq', seq: ['light', 'medium', 'heavy', 'lungeC'], text: '打出 轻 → 中 → 重 → 重冲刺' }],
-        demoScript: [{ t: 'combo', seq: ['light', 'medium', 'heavy', 'lungeC'] }] },
-      { id: 'c_lightSuper1', group: '中级篇', title: '轻确认接 1 气', sub: '轻 A 命中 → D→A→B→C · 非爆气 410', kind: 'combo', demo: true,
-        desc: '<b>确认</b>：轻 A 打中对手后，立刻接 <b>普通必杀技（1 气，D → A → B → C）</b> —— 不用爆气也能接上，<b>410 伤害</b>。',
-        usage: '先用轻 A 打中，马上快速输入 <b>D → A → B → C</b>（普通必杀）。',
-        setup: { tutGap: 210 },
-        goals: [{ t: 'seq', seq: ['light', 'super1'], unbuffed: true, text: '不爆气：轻 A 命中后接普通必杀（1 气）' }],
-        demoScript: [{ t: 'combo', seq: ['light', 'super1'] }] },
-      { id: 'c_medSuper1', group: '中级篇', title: '中确认接 1 气', sub: '中 B 命中 → D→A→B→C · 非爆气 450', kind: 'combo', demo: true,
-        desc: '<b>确认</b>：中 B 打中对手后，立刻接 <b>普通必杀技（1 气）</b> —— 不用爆气，<b>450 伤害</b>。',
-        usage: '先用中 B 打中，马上快速输入 <b>D → A → B → C</b>（普通必杀）。',
-        setup: { tutGap: 210 },
-        goals: [{ t: 'seq', seq: ['medium', 'super1'], unbuffed: true, text: '不爆气：中 B 命中后接普通必杀（1 气）' }],
-        demoScript: [{ t: 'combo', seq: ['medium', 'super1'] }] },
-      { id: 'c_buffTrendSuper3', group: '中级篇', title: '爆气任意潮流 → 3 气', sub: '爆气 · 潮流 A/B/C 都能接', kind: 'buff', demo: true,
-        desc: '<b>爆气状态</b>下，潮流·轻 / 中 / 重 <b>任意一档</b>命中后都能直接取消成<b>终极必杀（3 气）</b>（消耗 4 格）。',
-        usage: '本课默认爆气。用任意潮流（按住下 + A/B/C 滑 D）命中后，连点 5 下 D。',
-        setup: { buffed: true, tutGap: 230 },
-        goals: [{ t: 'seq', seq: ['trend', 'super3'], buffed: true, text: '爆气：任意潮流命中后接终极必杀（3 气）' }],
-        demoScript: [{ t: 'combo', seq: ['trendC', 'super3'] }] },
       { id: 'c_short_throw', group: '中级篇', title: '短连段 · 轻 → 投技', sub: 'A 命中 → A 滑 B · 251', kind: 'combo', demo: true,
         desc: '轻 A 打中硬直后马上用投技（A 滑 B）抓住 —— 抓硬直无法拆投，<b>251 伤害</b>。',
         usage: '轻 A 命中后立刻 A 滑 B 出投技。',
@@ -18384,39 +18753,80 @@ window.addEventListener('load', () => {
         setup: { tutGap: 230 },
         goals: [{ t: 'seq', seq: ['medium', 'lungeB', 'dp'], text: '打出 中 → 突进·中 → 升龙' }],
         demoScript: [{ t: 'combo', seq: ['medium', 'lungeB', 'dp'] }] },
+      { id: 'c_lightSuper1', group: '中级篇', title: '轻确认接 1 气', sub: '轻 A 命中 → D→A→B→C · 非爆气 410', kind: 'combo', demo: true,
+        desc: '<b>确认</b>：轻 A 打中对手后，立刻接 <b>普通必杀技（1 气，D → A → B → C）</b> —— 不用爆气也能接上，<b>410 伤害</b>。',
+        usage: '先用轻 A 打中，马上快速输入 <b>D → A → B → C</b>（普通必杀）。',
+        setup: { tutGap: 210 },
+        goals: [{ t: 'seq', seq: ['light', 'super1'], unbuffed: true, text: '不爆气：轻 A 命中后接普通必杀（1 气）' }],
+        demoScript: [{ t: 'combo', seq: ['light', 'super1'] }] },
+      { id: 'c_medSuper1', group: '中级篇', title: '中确认接 1 气', sub: '中 B 命中 → D→A→B→C · 非爆气 450', kind: 'combo', demo: true,
+        desc: '<b>确认</b>：中 B 打中对手后，立刻接 <b>普通必杀技（1 气）</b> —— 不用爆气，<b>450 伤害</b>。',
+        usage: '先用中 B 打中，马上快速输入 <b>D → A → B → C</b>（普通必杀）。',
+        setup: { tutGap: 210 },
+        goals: [{ t: 'seq', seq: ['medium', 'super1'], unbuffed: true, text: '不爆气：中 B 命中后接普通必杀（1 气）' }],
+        demoScript: [{ t: 'combo', seq: ['medium', 'super1'] }] },
+      { id: 'c_buffTrendSuper3', group: '中级篇', title: '爆气任意潮流 → 3 气', sub: '爆气 · 潮流 A/B/C 都能接', kind: 'buff', demo: true,
+        desc: '<b>爆气状态</b>下，潮流·轻 / 中 / 重 <b>任意一档</b>命中后都能直接取消成<b>终极必杀（3 气）</b>（消耗 4 格）；3 气大招还带 40% 连段修正减免。',
+        usage: '本课默认爆气。用任意潮流（按住下 + A/B/C 滑 D）命中后，连点 5 下 D。',
+        setup: { buffed: true, tutGap: 230 },
+        goals: [{ t: 'seq', seq: ['trend', 'super3'], buffed: true, text: '爆气：任意潮流命中后接终极必杀（3 气）' }],
+        demoScript: [{ t: 'combo', seq: ['trendC', 'super3'] }] },
 
       // ---------------- 高级篇 ----------------
-      { id: 'c_long', group: '高级篇', title: '长连段', sub: '爆气潮流C → 轻 → 中 → 重 → 升龙 · 636 / 16 击', kind: 'buff', demo: true,
-        desc: '最长的常规连段：爆气状态下 <b>潮流·重（按住下 C 滑 D）</b> 11 段踢完后，接 <b>轻 → 中 → 重</b>，最后再取消成 <b>升龙（B 滑 C）</b>：<b>16 击 636 伤害</b>。',
-        usage: '本课默认爆气。出潮流·重（下 + C 滑 D），全部踢完后立刻 A → B → C，重拳命中后再 B 滑 C 收升龙。',
-        setup: { buffed: true, tutGap: 230 },
-        goals: [{ t: 'seq', seq: ['trendC', 'light', 'medium', 'heavy', 'dp'], buffed: true, text: '爆气：潮流·重 → 轻 → 中 → 重 → 升龙（16 击）' }],
+      { id: 'c_long', group: '高级篇', title: '长连段', sub: '爆气 重推 → 升龙 → 重推捡起 → 升龙 → 重推捡起 → 升龙 → 1气 · 36 击 848', kind: 'buff', demo: true,
+        desc: '爆气状态下最长的连段（近身起手）：<b>突进·重（重推，C 滑 D）</b>命中 → 取消 <b>升龙（B 滑 C）</b>把对手打飞 → 对手落地后 <b>再 C 滑 D 把它捡起</b> → 升龙 → 再捡起 → 升龙 → 最后接 <b>1 气大招（D→A→B→C）</b>。<b>36 击 848 伤害</b>。',
+        usage: '本课默认爆气、近身开局。顺序：C 滑 D（命中）→ B 滑 C → 等他躺地 C 滑 D（捡起）→ B 滑 C → 再 C 滑 D → B 滑 C → 落地后 D→A→B→C（1 气大招）。',
+        setup: { buffed: true, tutGap: 250 },
+        goals: [{ t: 'seq', seq: ['lungeC', 'dp', 'lungeC', 'dp', 'lungeC', 'dp', 'super1'], buffed: true, text: '打出 重推 → 升龙 → 重推捡起 → 升龙 → 重推捡起 → 升龙 → 1气' }],
+        demoScript: [{ t: 'combo', seq: ['lungeC', 'dp', 'lungeC', 'dp', 'lungeC', 'dp', 'super1'], tail: 500 }] },
+      { id: 'c_popCombo', group: '高级篇', title: '重推弹地连', sub: '爆气 重推 → 升龙 → 中（弹地）→ 重 → 升龙 → 重推捡起 → 升龙 · 9 击 737', kind: 'buff', demo: true,
+        desc: '爆气专属连段：重推（C 滑 D）→ 升龙 → 对手躺地后用 <b>中拳 B 把他弹起来</b>（爆气普攻弹地，无伤害）→ 重 C → 升龙 → 重推捡起 → 升龙。<b>9 击 737 伤害</b>。',
+        usage: '本课默认爆气、近身开局。C 滑 D → B 滑 C → 对手躺地时按 B（弹起）→ 按 C → B 滑 C → 落地后 C 滑 D（捡起）→ B 滑 C。',
+        setup: { buffed: true, tutGap: 40 },
+        goals: [{ t: 'seq', seq: ['lungeC', 'dp', 'pop', 'heavy', 'dp', 'lungeC', 'dp'], buffed: true, text: '打出 重推 → 升龙 → 中（弹地）→ 重 → 升龙 → 重推捡起 → 升龙' }],
+        demoScript: [{ t: 'combo', seq: ['lungeC', 'dp', 'pop', 'heavy', 'dp', 'lungeC', 'dp'], tail: 500 }] },
+      { id: 'c_air', group: '高级篇', title: '浮空连', sub: '爆气潮流C 击飞 → 空中追打 ABC → 升龙 · 636 / 16 击', kind: 'buff', demo: true,
+        desc: '爆气<b>潮流·重（按住下 C 滑 D）</b>最后一段把对手击飞，爆气后<b>可以追打</b>：取消成轻 → 中 → 重，再取消成 <b>升龙（B 滑 C）</b>收尾（都在空中命中）：<b>16 击 636 伤害</b>。',
+        usage: '本课默认爆气。出潮流·重（下 + C 滑 D），命中后立刻接 A → B → C，重拳命中后再 B 滑 C 出升龙。',
+        setup: { buffed: true, tutGap: 150 },
+        goals: [{ t: 'seq', seq: ['trendC', 'light', 'medium', 'heavy', 'dp'], buffed: true, airFrom: 1, text: '爆气：潮流·重 → 空中追打 轻 → 中 → 重 → 升龙' }],
         demoScript: [{ t: 'combo', seq: ['trendC', 'light', 'medium', 'heavy', 'dp'] }] },
-      { id: 'c_counter', group: '高级篇', title: '确反连', sub: '龙套仔重拳被防住 → 轻中重升龙', kind: 'counter', demo: true,
-        desc: '<b>确反</b>：对手出招被挡下后的收招空档，你打中他会显示「<b>确反</b>」（伤害更高）。<br>关卡里龙套仔会直接出<b>重拳</b>，<b>系统自动帮你防住</b>（不用按防御）；你没接上会<b>直接重置</b>重来。',
-        usage: '等龙套仔的重拳被防住、它开始收招时，立刻打出 <b>轻 → 中 → 重 → 升龙</b>（第一下打出「确反」）。',
-        setup: { tutGap: 230 }, stage: 'counterAuto',
-        goals: [{ t: 'seq', seq: ['light', 'medium', 'heavy', 'dp'], counter: true, text: '趁龙套仔重拳收招打出一套确反连（轻 → 中 → 重 → 升龙）' }],
-        demoScript: [{ t: 'counterCombo', seq: ['light', 'medium', 'heavy', 'dp'], ms: 16000 }] },
-      { id: 'c_air', group: '高级篇', title: '浮空连', sub: '爆气潮流C 击飞 → 空中追打 ABC · 482 / 14 击', kind: 'buff', demo: true,
-        desc: '爆气<b>潮流·重（按住下 C 滑 D）</b>最后一段把对手击飞，爆气后<b>可以追打</b>：取消成轻 → 中 → 重在<b>空中</b>继续打：14 击 <b>482 伤害</b>。',
-        usage: '本课默认爆气。出潮流·重（下 + C 滑 D），命中后立刻接 A → B → C（都会打在空中的对手身上）。',
-        setup: { buffed: true, tutGap: 230 },
-        goals: [{ t: 'seq', seq: ['trendC', 'light', 'medium', 'heavy'], buffed: true, airFrom: 1, text: '爆气：潮流·重 → 空中追打 轻 → 中 → 重' }],
-        demoScript: [{ t: 'combo', seq: ['trendC', 'light', 'medium', 'heavy'] }] },
       { id: 'c_corner', group: '高级篇', title: '版边连', sub: '贴墙：轻中重 → 重冲刺 → 升龙 · 458 / 5 击', kind: 'combo', demo: true,
         desc: '<b>版边</b>（把对手压在墙角）：轻 → 中 → 重 → <b>重冲刺（C 滑 D）</b> → <b>升龙（B 滑 C）</b>：5 击 <b>458 伤害</b>。',
         usage: '假人贴在墙角。打出 A → B → C，然后立刻 C 滑 D（突进·重），命中后再 B 滑 C（升龙）。',
         setup: { tutGap: 190, tutWall: true },
         goals: [{ t: 'seq', seq: ['light', 'medium', 'heavy', 'lungeC', 'dp'], text: '贴墙打出 轻 → 中 → 重 → 重冲刺 → 升龙' }],
         demoScript: [{ t: 'combo', seq: ['light', 'medium', 'heavy', 'lungeC', 'dp'] }] },
-
+      { id: 'c_counter', group: '高级篇', title: '确反连', sub: '龙套仔重拳被防住 → 轻中重升龙', kind: 'counter', demo: true,
+        desc: '<b>确反</b>：对手出招被挡下后的收招空档，你打中他会显示「<b>确反</b>」（伤害更高）。<br>关卡里龙套仔会直接出<b>重拳</b>，<b>系统自动帮你防住</b>（不用按防御）；你没接上会<b>直接重置</b>重来。',
+        usage: '等龙套仔的重拳被防住、它开始收招时，立刻打出 <b>轻 → 中 → 重 → 升龙</b>（第一下打出「确反」）。',
+        setup: { tutGap: 230 }, stage: 'counterAuto',
+        goals: [{ t: 'seq', seq: ['light', 'medium', 'heavy', 'dp'], counter: true, text: '趁龙套仔重拳收招打出一套确反连（轻 → 中 → 重 → 升龙）' }],
+        demoScript: [{ t: 'counterCombo', seq: ['light', 'medium', 'heavy', 'dp'], ms: 16000 }] },
+      { id: 'c_abcDpSuper1', group: '高级篇', title: '轻中重 → 升龙 → 1 气', sub: 'A B C → B 滑 C → D→A→B→C · 31 击 681', kind: 'combo', demo: true,
+        desc: '轻 → 中 → 重 → <b>升龙（B 滑 C）</b>打浮空 → 落地后接 <b>1 气大招（D → A → B → C）</b>：<b>31 击 681 伤害</b>（1 气大招免疫 20% 连段修正）。',
+        usage: '先打 A → B → C，命中后 B 滑 C 出升龙；落地后马上 D → A → B → C 放 1 气大招。',
+        setup: { tutGap: 210 },
+        goals: [{ t: 'seq', seq: ['light', 'medium', 'heavy', 'dp', 'super1'], text: '打出 轻 → 中 → 重 → 升龙 → 1 气大招' }],
+        demoScript: [{ t: 'combo', seq: ['light', 'medium', 'heavy', 'dp', 'super1'], tail: 500 }] },
       { id: 'c_abTrendB_super3', group: '高级篇', title: '轻中潮流 → 3 气', sub: 'A → B → 潮流B → 3 气 · 1018 伤害', kind: 'combo', demo: true,
-        desc: '轻 → 中 → <b>潮流·中（按住下 + B 滑 D）</b> 打完后，接 <b>终极必杀（连点 5 下 D）</b>：全游戏最高伤害 <b>1018 / 44 击</b>！',
+        desc: '轻 → 中 → <b>潮流·中（按住下 + B 滑 D）</b> 打完后，接 <b>终极必杀（连点 5 下 D）</b>：全游戏最高伤害 <b>1018 / 44 击</b>（3 气大招带 40% 连段修正减免）！',
         usage: 'A → B 后按住下 B 滑 D 出潮流·中；潮流命中后马上<b>连点 5 下 D</b>。',
         setup: { tutGap: 210 },
         goals: [{ t: 'seq', seq: ['light', 'medium', 'trendB', 'super3'], text: '打出 轻 → 中 → 潮流·中 → 终极必杀（3 气）' }],
         demoScript: [{ t: 'combo', seq: ['light', 'medium', 'trendB', 'super3'] }] },
+      { id: 'c_jump1', group: '高级篇', title: '跳入连 · 轻拳 → 轻中重', sub: '前跳 空中 A → 落地 A B C · 266 / 4 击', kind: 'combo', demo: true,
+        desc: '<b>跳入连</b>：前跳在空中出<b>跳轻拳（空中 A）</b>打中（上段，破蹲防），落地后立刻接 <b>轻 → 中 → 重</b>：4 击 <b>266 伤害</b>。<br>（跳轻拳击退短、落地贴身；跳重拳会把对手打飞太远，落地连不上。）',
+        usage: '前跳（斜前上），快贴到对手时按 A（跳轻拳）；落地立刻 A → B → C。',
+        setup: { tutGap: 430 },
+        goals: [{ t: 'seq', seq: ['airLight', 'light', 'medium', 'heavy'], text: '跳入轻拳命中后接 轻 → 中 → 重' }],
+        demoScript: [{ t: 'jump', typ: 'fwd', ms: 360 }, { t: 'atk', name: 'light', ms: 420 }, { t: 'wait', ms: 60 }, { t: 'combo', seq: ['light', 'medium', 'heavy'] }] },
+      { id: 'c_jump2', group: '高级篇', title: '跳入连 · 轻拳 → 轻中重 → 升龙', sub: '前跳 空中 A → 落地 A B C → B 滑 C · 410 / 5 击', kind: 'combo', demo: true,
+        desc: '跳入轻拳（空中 A）命中 → 落地 轻 → 中 → 重 → 取消 <b>升龙（B 滑 C）</b>收尾：5 击 <b>410 伤害</b>。',
+        usage: '前跳空中按 A 命中；落地 A → B → C，重拳命中后再 B 滑 C。',
+        setup: { tutGap: 430 },
+        goals: [{ t: 'seq', seq: ['airLight', 'light', 'medium', 'heavy', 'dp'], text: '跳入轻拳命中后接 轻 → 中 → 重 → 升龙' }],
+        demoScript: [{ t: 'jump', typ: 'fwd', ms: 360 }, { t: 'atk', name: 'light', ms: 420 }, { t: 'wait', ms: 60 }, { t: 'combo', seq: ['light', 'medium', 'heavy', 'dp'] }] },
 
       // ---------------- 终极挑战 ----------------
       { id: 'c_final', group: '终极挑战', title: '终极挑战 · 1018 伤害连段', sub: '打出全游戏最高伤害连段', kind: 'combo', demo: true, demoConfirm: true,
@@ -18776,8 +19186,9 @@ window.addEventListener('load', () => {
       });
       var roomBackBtn = document.getElementById('btnNetRoomBack');
       if (roomBackBtn) roomBackBtn.addEventListener('click', function () {
+        var wt = (window.Net && window.Net._state) ? window.Net._state.netType : 'lan';   // v837：远程 → 回远程联机页
         if (window.Net && window.Net.cancel) window.Net.cancel();
-        showMenuEl('pageNet');
+        showMenuEl(wt === 'wan' ? 'pageNetWan' : 'pageNet');
       });
 
       window.__netOpenRoom = function (isHost, c) {
@@ -18803,7 +19214,7 @@ window.addEventListener('load', () => {
         if (!tags.length) return;
         if (!netChar.active) { tags[0].textContent = '1P'; tags[1].textContent = 'CPU'; return; }
         var mine = (netChar.side === 'p') ? 0 : 1;
-        var oppTxt = '对手' + (netChar.oppLocked ? ' 🔒' : '') + (netChar.opp.auto ? ' · 连击' : '');
+        var oppTxt = '对手' + (netChar.oppLocked ? ' 🔒' : '') + (netChar.opp.auto === 2 ? ' · 现代连击' : (netChar.opp.auto ? ' · 连击' : ''));
         tags[0].textContent = '1P' + (mine === 0 ? ' · 你' : ' · ' + oppTxt);
         tags[1].textContent = '2P' + (mine === 1 ? ' · 你' : ' · ' + oppTxt);
       }
@@ -18811,6 +19222,7 @@ window.addEventListener('load', () => {
       window.__netCharWho = function () { return (netChar.side === 'p') ? 'p' : 'c'; };
 
       window.__netOpenChar = function (side, c) {
+        if (!netChar.active) netChar.prevPick = { who: pick.who, pCpu: pick.pCpu, cCpu: pick.cCpu };   // v842：记下联机前的控制权设置
         netChar.active = true;
         netChar.side = (side === 'p') ? 'p' : 'c';
         netChar.locked = false; netChar.oppLocked = false;
@@ -18818,7 +19230,8 @@ window.addEventListener('load', () => {
         netChar.opp = { color: (netChar.side === 'p') ? 1 : 0, auto: false };
         pick.color = (netChar.side === 'p') ? netChar.me.color : netChar.opp.color;
         pick.aiColor = (netChar.side === 'p') ? netChar.opp.color : netChar.me.color;
-        pick.auto = false;
+        pick.auto = 0;
+        paintComboSeg(0);
         pick.who = (netChar.side === 'p') ? 'p' : 'c';
         pick.pCpu = false; pick.cCpu = false;
         var btnS = document.getElementById('btnSetP'), btnC = document.getElementById('btnSetC');
@@ -18826,8 +19239,6 @@ window.addEventListener('load', () => {
         if (btnC) btnC.hidden = (netChar.side === 'p');
         var bs = document.getElementById('btnCharStart');
         if (bs) { bs.disabled = false; bs.textContent = '锁定'; }
-        var tgEl = document.getElementById('autoCombo');
-        if (tgEl) { tgEl.classList.remove('on'); tgEl.querySelector('span').textContent = '关'; }
         paintChars();
         netTag();
         showMenuEl('pageChar');
@@ -18836,8 +19247,8 @@ window.addEventListener('load', () => {
       window.__netOnPickChange = function () {
         if (!netChar.active) return;
         var myColor = (netChar.side === 'p') ? pick.color : pick.aiColor;
-        netChar.me.color = myColor; netChar.me.auto = !!pick.auto;
-        if (window.Net && window.Net.sendPick) window.Net.sendPick({ color: myColor, auto: !!pick.auto });
+        netChar.me.color = myColor; netChar.me.auto = cmode(pick.auto);
+        if (window.Net && window.Net.sendPick) window.Net.sendPick({ color: myColor, auto: cmode(pick.auto) });
       };
       window.__netOppPick = function (p) {
         if (!netChar.active || !p) return;
@@ -18845,7 +19256,7 @@ window.addEventListener('load', () => {
           netChar.opp.color = p.color;
           if (netChar.side === 'p') pick.aiColor = p.color; else pick.color = p.color;
         }
-        netChar.opp.auto = !!p.auto;
+        netChar.opp.auto = cmode(p.auto);
         paintChars(); netTag();
       };
       window.__netOppLock = function () {
@@ -18853,12 +19264,17 @@ window.addEventListener('load', () => {
         netChar.oppLocked = true; netTag();
       };
       window.__netGetPick = function () {
-        return { color: netChar.me.color, auto: !!netChar.me.auto, side: netChar.side,
-                 oppColor: netChar.opp.color, oppAuto: !!netChar.opp.auto };
+        return { color: netChar.me.color, auto: cmode(netChar.me.auto), side: netChar.side,
+                 oppColor: netChar.opp.color, oppAuto: cmode(netChar.opp.auto) };
       };
       window.__netCloseChar = function () {
         if (!netChar.active) return;
         netChar.active = false;
+        // v842：联机选人会把 pick.pCpu/cCpu 改成 false/false（联机双方都是人类）→ 关掉后必须还原，否则回人机对战两边都被玩家控制
+        if (netChar.prevPick) {
+          pick.who = netChar.prevPick.who; pick.pCpu = netChar.prevPick.pCpu; pick.cCpu = netChar.prevPick.cCpu;
+          netChar.prevPick = null;
+        }
         var btnS = document.getElementById('btnSetP'), btnC = document.getElementById('btnSetC');
         if (btnS) btnS.hidden = false; if (btnC) btnC.hidden = false;
         var bs = document.getElementById('btnCharStart');
@@ -18876,9 +19292,10 @@ window.addEventListener('load', () => {
       };
       window.__netCharBackClick = function () {
         if (!netChar.active) return false;
+        var wt = (window.Net && window.Net._state) ? window.Net._state.netType : 'lan';   // v837：远程 → 回远程联机页
         window.__netCloseChar();
         if (window.Net && window.Net.cancel) window.Net.cancel();
-        showMenuEl('pageNet');
+        showMenuEl(wt === 'wan' ? 'pageNetWan' : 'pageNet');
         return true;
       };
     })();
@@ -19295,6 +19712,7 @@ window.addEventListener('load', () => {
     roomCfg: null, myPick: null, oppPick: null, myLock: false, oppLock: false,   // v834：房间设置 / 选人 / 锁定
     netType: 'lan', topic: null, myId: null, sigSince: 0, sigSeen: null, chunks: null,   // v835：远程联机
     streamAbort: null, wanRetry: null, wanRetryT: null,
+    lastSnapAt: 0, inSig: '', inSentAt: 0, inLastAt: 0,   // v842：消息节流
   };
 
   // 同源接口；如果不是用 http(s) 打开（如 minis:// / file://），默认连本机 8080（房主设备调试用）
@@ -19697,6 +20115,7 @@ window.addEventListener('load', () => {
     S.state = 'playing'; S.inMatch = true;
     S.lastRecv = Date.now();
     S.inSeq = 0; S.snapN = 0; S.rseq = []; S.pingAt = 0; S.peerBye = false;
+    S.lastSnapAt = 0; S.inSig = ''; S.inSentAt = 0; S.inLastAt = 0;
     bindAttackHooks();
     var ok = window.__netEnterMatch && window.__netEnterMatch(cfg);
     if (!ok) { fail('进入对局失败'); return; }
@@ -19788,17 +20207,31 @@ window.addEventListener('load', () => {
         e: { x: Math.round(s.target.x), y: Math.round(s.target.y), hp: Math.round(s.tHp.hp), meter: Math.round(s.meterE), guard: Math.round(s.ctrl2 ? s.ctrl2.guard : 0), combo: s.combo2 | 0 },
         timer: Math.round(s.roundTimeLeft || 0),
         round: s._roundNo | 0, wp: s._winsP | 0, we: s._winsE | 0, ro: s._roundOver ? 1 : 0,
+        lp: (s._winLights && s._winLights.p) ? s._winLights.p.slice() : [],   // v837：胜利灯（颜色类型）
+        le: (s._winLights && s._winLights.e) ? s._winLights.e.slice() : [],
       });
     } catch (e) {}
   }
-  function fixPos(spr, tx, ty) {
+  // v842：客机自己的 2P 以本地模拟为准 —— 只有大幅错位（回合重置/传送/严重不同步 >420px）才硬拉回，平时不拉 → 不再回弹
+  //   （客机本地领先房主模拟约 2×单向延迟：跑速 900px/s × 300ms ≈ 270px，阈值必须留足）
+  function fixPosOwn(spr, tx, ty) {
     if (!spr || !spr.body) return;
     var dx = tx - spr.x;
-    if (Math.abs(dx) > 32) { spr.x = tx; spr.body.position.x = tx - spr.body.width / 2; }
-    else if (Math.abs(dx) > 0.5) { var nx = spr.x + dx * 0.2; spr.x = nx; spr.body.position.x = nx - spr.body.width / 2; }
+    if (Math.abs(dx) > 420) { spr.x = tx; spr.body.position.x = tx - spr.body.width / 2; }
     if (typeof ty === 'number') {
       var dy = ty - spr.y;
-      if (Math.abs(dy) > 80) { spr.y = ty; spr.body.position.y = ty - spr.body.height / 2; }
+      if (Math.abs(dy) > 420) { spr.y = ty; spr.body.position.y = ty - spr.body.height / 2; }
+    }
+  }
+  // v842：客机看到的房主 1P —— 小幅平滑跟随（10Hz 快照，每次纠 12%），大偏差才硬拉
+  function fixPosFoe(spr, tx, ty) {
+    if (!spr || !spr.body) return;
+    var dx = tx - spr.x;
+    if (Math.abs(dx) > 140) { spr.x = tx; spr.body.position.x = tx - spr.body.width / 2; }
+    else if (Math.abs(dx) > 6) { var nx = spr.x + dx * 0.12; spr.x = nx; spr.body.position.x = nx - spr.body.width / 2; }
+    if (typeof ty === 'number') {
+      var dy = ty - spr.y;
+      if (Math.abs(dy) > 160) { spr.y = ty; spr.body.position.y = ty - spr.body.height / 2; }
     }
   }
   function applySnap(m) {
@@ -19816,17 +20249,18 @@ window.addEventListener('load', () => {
         bar.hp = nh;
         bar.draw();
       }
+      var cutBusy = !!(s._throwCut || s._superCut || s._roundOver || s._intro || s._frozen);   // v842：特写/结算/倒计时不拉位置
       if (m.p) {
         syncHp(s.pHp, m.p.hp);
         if (typeof m.p.meter === 'number') s.meterP = Math.max(0, Math.min(fg().CFG.METER_MAX || 120, m.p.meter));
         if (typeof m.p.guard === 'number' && s.ctrl) s.ctrl.guard = m.p.guard;
-        if (typeof m.p.x === 'number') fixPos(s.player, m.p.x, m.p.y);
+        if (!cutBusy && typeof m.p.x === 'number') fixPosFoe(s.player, m.p.x, m.p.y);
       }
       if (m.e) {
         syncHp(s.tHp, m.e.hp);
         if (typeof m.e.meter === 'number') s.meterE = Math.max(0, Math.min(fg().CFG.METER_MAX || 120, m.e.meter));
         if (typeof m.e.guard === 'number' && s.ctrl2) s.ctrl2.guard = m.e.guard;
-        if (typeof m.e.x === 'number') fixPos(s.target, m.e.x, m.e.y);
+        if (!cutBusy && typeof m.e.x === 'number') fixPosOwn(s.target, m.e.x, m.e.y);
       }
       if (typeof m.timer === 'number' && !s._timerInfinite && !s._roundOver) {
         if (Math.abs((s.roundTimeLeft || 0) - m.timer) >= 1) {
@@ -19838,6 +20272,11 @@ window.addEventListener('load', () => {
         if (typeof m.round === 'number' && s._roundNo !== m.round) s._roundNo = m.round;
         if (typeof m.wp === 'number' && s._winsP !== m.wp) s._winsP = m.wp;
         if (typeof m.we === 'number' && s._winsE !== m.we) s._winsE = m.we;
+        if (Array.isArray(m.lp) || Array.isArray(m.le)) {          // v837：胜利灯类型跟随房主
+          if (!s._winLights) s._winLights = { p: [], e: [] };
+          if (Array.isArray(m.lp)) s._winLights.p = m.lp.slice(0, 5);
+          if (Array.isArray(m.le)) s._winLights.e = m.le.slice(0, 5);
+        }
       }
     } catch (err) {}
   }
@@ -19863,7 +20302,7 @@ window.addEventListener('load', () => {
         var c = m.cfg || {};
         var gcfg = { seconds: c.seconds, winRounds: c.winRounds, quality: c.quality || 0,
                      startMeter: c.startMeter || 0, keepMeter: !!c.keepMeter, pHex: c.pHex, tHex: c.tHex,
-                     pAuto: !!c.pAuto, tAuto: !!c.tAuto, pIsCpu: true, cIsCpu: false };
+                     pAuto: (c.pAuto === true ? 1 : Math.max(0, Math.min(2, c.pAuto | 0))), tAuto: (c.tAuto === true ? 1 : Math.max(0, Math.min(2, c.tAuto | 0))), pIsCpu: true, cIsCpu: false };
         S.startCfg = gcfg;
         startMatchAs('guest', gcfg);
         break;
@@ -19894,13 +20333,21 @@ window.addEventListener('load', () => {
     if (!S.dc || S.dc.readyState !== 'open') return;
     if (now - S.pingAt >= 500) { S.pingAt = now; send({ t: 'ping', ts: perfNow() }); }
     var inp = s.inputState || {};
-    S.inSeq++;
-    send({
-      t: 'in', f: S.inSeq, ax: r2(inp.ax), ay: r2(inp.ay), mag: r2(inp.mag), factor: r2(inp.factor),
-      upMag: r2(inp.upMag), upHeld: !!inp.upHeld, jumpPressed: !!inp.jumpPressed, hasDir: !!inp.hasDir,
-      doubleTap: inp.doubleTap | 0, upBack: !!inp.upBack,
-    });
-    if (S.role === 'host') { S.snapN++; if (S.snapN % 6 === 0) sendSnap(s); }
+    // v842：输入节流 —— 只在变化时立刻发 + 每 100ms 心跳补发（高刷设备原来每渲染帧都发，最高 120/s 容易排队推高延迟）；跳跃按下那一帧强制即时发
+    var sig = [r2(inp.ax), r2(inp.ay), r2(inp.mag), r2(inp.factor), r2(inp.upMag), inp.upHeld ? 1 : 0,
+               inp.jumpPressed ? 1 : 0, inp.hasDir ? 1 : 0, inp.doubleTap | 0, inp.upBack ? 1 : 0].join(',');
+    if (sig !== S.inSig || now - S.inLastAt >= 100) {
+      if (inp.jumpPressed || now - S.inSentAt >= 12) {
+        S.inSig = sig; S.inLastAt = now; S.inSentAt = now; S.inSeq++;
+        send({
+          t: 'in', f: S.inSeq, ax: r2(inp.ax), ay: r2(inp.ay), mag: r2(inp.mag), factor: r2(inp.factor),
+          upMag: r2(inp.upMag), upHeld: !!inp.upHeld, jumpPressed: !!inp.jumpPressed, hasDir: !!inp.hasDir,
+          doubleTap: inp.doubleTap | 0, upBack: !!inp.upBack,
+        });
+      }
+    }
+    // v842：快照按时间固定 10Hz（原来按渲染帧计数，高刷屏会发得更频繁）
+    if (S.role === 'host' && now - S.lastSnapAt >= 100) { S.lastSnapAt = now; S.snapN++; sendSnap(s); }
     if (S.rseq && S.rseq.length && now - S.rseqAt > 1200) S.rseq = [];
   }
   function bindTick() {
@@ -19955,18 +20402,23 @@ window.addEventListener('load', () => {
     if (S.state === 'idle') return;
     var wasPlaying = S.state === 'playing' || S.inMatch;
     var bye = S.peerBye;
+    var wt = S.netType;                       // v837：先记住是局域网还是远程
     var msg = bye ? '对局结束' : (reason || '对方已离开');
     cleanup(true);
     toast(msg, 2800);
     if (wasPlaying) {
       try { if (window.__minisToMenu) window.__minisToMenu(); } catch (e) {}
     }
-    // 对方是正常结束（bye）→ 留在主菜单；异常掉线 → 回网络对战页
-    if (!bye && window.__netShowPage) window.__netShowPage('pageNet');
+    // 远程联机：打完/掉线都回「远程联机」页；局域网：正常结束留主菜单，异常掉线回网络对战页
+    if (wt === 'wan') { if (window.__netShowPage) window.__netShowPage('pageNetWan'); }
+    else if (!bye && window.__netShowPage) window.__netShowPage('pageNet');
   }
-  // 从对局回主菜单时（门口钩子）：只清理，不跳页
+  // 从对局回主菜单时（门口钩子）：清理；远程联机对局结束 → 回到「远程联机」页
   function onMenuReturn() {
-    if (S.state !== 'idle' || S.inMatch || S.dc || S.pc || S.pollTimer) cleanup(true);
+    var hadNet = (S.state !== 'idle' || S.inMatch || S.dc || S.pc || S.pollTimer);
+    var wt = S.netType, wasPlaying = (S.state === 'playing' || S.inMatch);
+    if (hadNet) cleanup(true);
+    if (wasPlaying && wt === 'wan' && window.__netShowPage) window.__netShowPage('pageNetWan');   // v837
   }
 
 
@@ -19988,7 +20440,7 @@ window.addEventListener('load', () => {
     if (S.state !== 'lobby') return;
     S.state = 'charSel';
     S.myLock = false; S.oppLock = false;
-    S.myPick = { color: 0, auto: false }; S.oppPick = { color: 1, auto: false };
+    S.myPick = { color: 0, auto: 0 }; S.oppPick = { color: 1, auto: 0 };
     send({ t: 'roomgo', cfg: S.roomCfg });
     if (window.__netOpenChar) window.__netOpenChar('p', S.roomCfg);
     sendPick(S.myPick);
@@ -19998,17 +20450,17 @@ window.addEventListener('load', () => {
     if (m && m.cfg) S.roomCfg = { winRounds: (m.cfg.winRounds | 0) || 2, seconds: (m.cfg.seconds == null ? 99 : (m.cfg.seconds | 0)), startMeter: m.cfg.startMeter | 0, keepMeter: !!m.cfg.keepMeter };
     S.state = 'charSel';
     S.myLock = false; S.oppLock = false;
-    S.myPick = { color: 1, auto: false }; S.oppPick = { color: 0, auto: false };
+    S.myPick = { color: 1, auto: 0 }; S.oppPick = { color: 0, auto: 0 };
     if (window.__netOpenChar) window.__netOpenChar('e', S.roomCfg);
     sendPick(S.myPick);
   }
   function sendPick(p) {
     if (!p) return;
-    S.myPick = { color: (p.color | 0) || 0, auto: !!p.auto };
+    S.myPick = { color: (p.color | 0) || 0, auto: (p.auto === true ? 1 : Math.max(0, Math.min(2, p.auto | 0))) };
     send({ t: 'pick', color: S.myPick.color, auto: S.myPick.auto });
   }
   function onPick(m) {
-    S.oppPick = { color: (m.color | 0) || 0, auto: !!m.auto };
+    S.oppPick = { color: (m.color | 0) || 0, auto: (m.auto === true ? 1 : Math.max(0, Math.min(2, m.auto | 0))) };
     if (window.__netOppPick) window.__netOppPick(S.oppPick);
   }
   function sendLock() {
@@ -20031,7 +20483,7 @@ window.addEventListener('load', () => {
       winRounds: (rc.winRounds | 0) || 2, seconds: (rc.seconds == null ? 99 : (rc.seconds | 0)),
       startMeter: rc.startMeter | 0, keepMeter: !!rc.keepMeter,
       pHex: colHex(me.color), tHex: colHex(op.color),
-      pAuto: !!me.auto, tAuto: !!op.auto,
+      pAuto: (me.auto === true ? 1 : Math.max(0, Math.min(2, me.auto | 0))), tAuto: (op.auto === true ? 1 : Math.max(0, Math.min(2, op.auto | 0))),
       quality: 0, pIsCpu: false, cIsCpu: true,
     };
     S.state = 'starting';
